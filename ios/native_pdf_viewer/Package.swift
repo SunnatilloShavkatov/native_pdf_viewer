@@ -27,6 +27,7 @@ let package = Package(
         "native_pdf_viewer_c",
       ],
       path: "Sources/native_pdf_viewer",
+      resources: [.process("PrivacyInfo.xcprivacy")],
       linkerSettings: [
         .linkedFramework("PDFKit"),
         .linkedFramework("UIKit", .when(platforms: [.iOS])),

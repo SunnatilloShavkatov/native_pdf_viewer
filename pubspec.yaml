@@ -1,5 +1,5 @@
 name: native_pdf_viewer
-description: "Flutter PDF viewer with native rendering (Android PdfRenderer + PDFBox, iOS PDFKit), page text selection, copy and highlights. Bridges via JNI (Android) and FFI (iOS), caches with hive_ce."
+description: "PDF viewer with native rendering (PdfRenderer and PDFBox on Android, PDFKit on iOS), search, outline, links, zoom, text selection, highlights and password support."
 version: 0.1.0
 homepage: https://github.com/SunnatilloShavkatov/native_pdf_viewer
 repository: https://github.com/SunnatilloShavkatov/native_pdf_viewer
