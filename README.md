@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="doc/logo/logo_dark.png">
+  <img src="doc/logo/logo.png" alt="native_pdf_viewer logo" width="480">
+</picture>
+
 # native_pdf_viewer
 
 A Flutter PDF viewer with native rendering, navigation, zoom, text search, text selection, copy, and highlights.

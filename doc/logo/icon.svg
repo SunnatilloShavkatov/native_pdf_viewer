@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img"
+    aria-label="native_pdf_viewer">
+    <rect width="512" height="512" rx="116" fill="#0B2545" />
+    <path
+        d="M148 76H298L380 158V412A24 24 0 0 1 356 436H156A24 24 0 0 1 132 412V92A16 16 0 0 1 148 76Z"
+        fill="#FFFFFF" />
+    <path d="M298 76L380 158H314A16 16 0 0 1 298 142Z" fill="#A9C7E8" />
+    <path d="M172 134H254" stroke="#A9C7E8" stroke-width="20" stroke-linecap="round" />
+    <path d="M172 392H300" stroke="#A9C7E8" stroke-width="20" stroke-linecap="round" />
+    <path d="M92 184H420V344H92Z" fill="#FFEB3B" />
+    <path d="M187 326V202H226L286 278V202H325V326H286L226 250V326Z" fill="#0B2545" />
+    <path d="M92 164V344M420 184V364" stroke="#2196F3" stroke-width="14" />
+    <circle cx="92" cy="160" r="24" fill="#2196F3" />
+    <circle cx="420" cy="368" r="24" fill="#2196F3" />
+</svg>
