@@ -1,3 +1,9 @@
+## 0.1.1
+
+* Add an agent skill (`skills/`) so AI coding agents use the package correctly; install it with `dart run skills@ get`.
+* README: how to use the package with AI agents and the Dart MCP server.
+* README: the sample page disposes a document that finishes opening after the page is closed.
+
 ## 0.1.0
 
 * Initial release.

@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository. `CLAUDE.md` imports th
 
 ## Project
 
-`native_pdf_viewer` is a Flutter **plugin** (v0.1.0) that renders PDFs natively and adds text selection, copy, highlights, and optional caching.
+`native_pdf_viewer` is a Flutter **plugin** (v0.1.1) that renders PDFs natively and adds text selection, copy, highlights, and optional caching.
 
 - Android: `PdfRenderer` for pages, PDFBox (`com.tom-roush:pdfbox-android`) for text, bridged with **JNI** (`package:jni`). Package `uz.plugin.native_pdf_viewer`, minSdk 24.
 - iOS: PDFKit, bridged with **FFI** (`package:objective_c`). Min iOS 15.0.

@@ -1,6 +1,6 @@
 name: native_pdf_viewer
 description: "PDF viewer with native rendering (PdfRenderer and PDFBox on Android, PDFKit on iOS), search, outline, links, zoom, text selection, highlights and password support."
-version: 0.1.0
+version: 0.1.1
 homepage: https://github.com/SunnatilloShavkatov/native_pdf_viewer
 repository: https://github.com/SunnatilloShavkatov/native_pdf_viewer
 issue_tracker: https://github.com/SunnatilloShavkatov/native_pdf_viewer/issues

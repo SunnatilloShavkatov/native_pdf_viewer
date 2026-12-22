@@ -61,7 +61,8 @@ class _ReaderPageState extends State<ReaderPage> {
   void initState() {
     super.initState();
     PdfDocument.openAsset('assets/sample.pdf').then((doc) {
-      if (mounted) setState(() => _document = doc);
+      if (!mounted) return doc.dispose(); // the page was closed while the PDF was opening
+      setState(() => _document = doc);
     });
   }
 
@@ -242,6 +243,35 @@ try {
   debugPrint(e.message);
 }
 ```
+
+## Use with AI agents
+
+The package ships an [agent skill](skills/native-pdf-viewer-usage/SKILL.md): rules, a complete page and common mistakes. In your app, install it for your coding agent (Claude Code, Cursor, Codex and others):
+
+```bash
+dart run skills@ get
+```
+
+The [Dart MCP server](https://docs.flutter.dev/ai/mcp-server) comes with the Dart SDK and lets the agent read this package's docs and source, analyze the code, and run the app. For Claude Code:
+
+```bash
+claude mcp add dart -- dart mcp-server
+```
+
+For Cursor (`.cursor/mcp.json`), Gemini CLI (`.gemini/settings.json`) and other clients that use the same format:
+
+```json
+{
+  "mcpServers": {
+    "dart": {
+      "command": "dart",
+      "args": ["mcp-server"]
+    }
+  }
+}
+```
+
+Then ask, for example: *"Add a PDF page with search using native_pdf_viewer."* Without the skill installed, point the agent to `package-root:native_pdf_viewer/skills/native-pdf-viewer-usage/SKILL.md`.
 
 ## Example
 
