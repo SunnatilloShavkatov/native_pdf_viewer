@@ -28,6 +28,25 @@ migrate_working_dir/
 /pubspec.lock
 **/doc/api/
 .dart_tool/
+.flutter-plugins
 .flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/devtools_options.yaml
 /build/
 /coverage/
+
+# Secrets and signing files
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+
+# Local agent settings
+.claude/settings.local.json
+CLAUDE.local.md

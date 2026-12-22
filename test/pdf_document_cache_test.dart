@@ -2,8 +2,8 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pdf_viewer/pdf_viewer.dart';
-import 'package:pdf_viewer/src/native/pdf_native.dart';
+import 'package:native_pdf_viewer/native_pdf_viewer.dart';
+import 'package:native_pdf_viewer/src/native/pdf_native.dart';
 
 import 'support/fake_pdf_native.dart';
 

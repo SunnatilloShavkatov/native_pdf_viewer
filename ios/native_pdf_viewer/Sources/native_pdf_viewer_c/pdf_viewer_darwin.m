@@ -57,6 +57,52 @@ id objc_retainBlock(id);
 
 
 __attribute__((visibility("default")))
+@interface _1ckngpe_BlockArgs_1bqef4y : NSObject
+@property (copy) id block;
+@property int32_t arg0;
+@end
+@implementation _1ckngpe_BlockArgs_1bqef4y
+@end
+
+typedef void  (^_ListenerTrampoline)(int32_t arg0);
+__attribute__((visibility("default"))) __attribute__((used))
+_ListenerTrampoline _1ckngpe_wrapListenerBlock_1bqef4y(
+    int64_t port, DOBJC_Context* ctx) NS_RETURNS_RETAINED {
+  __block __weak _ListenerTrampoline weakSelfBlock = nil;
+  _ListenerTrampoline strongSelfBlock = [^void(int32_t arg0) {
+    @autoreleasepool {
+      _1ckngpe_BlockArgs_1bqef4y* args = [[_1ckngpe_BlockArgs_1bqef4y alloc] init];
+      args.block = weakSelfBlock;
+      args.arg0 = arg0;
+      ctx->invokeListenerPortBlock(port, (__bridge_retained void*)args);
+    }
+  } copy];
+  weakSelfBlock = strongSelfBlock;
+  return strongSelfBlock;
+}
+
+typedef void  (^_BlockingTrampoline)(void * waiter, int32_t arg0);
+__attribute__((visibility("default"))) __attribute__((used))
+_ListenerTrampoline _1ckngpe_wrapBlockingBlock_1bqef4y(int64_t port, DOBJC_Context* ctx,
+    void (*directInvoke)(void*)) NS_RETURNS_RETAINED {
+  BLOCKING_BLOCK_IMPL(ctx, _ListenerTrampoline, ^void(int32_t arg0), {
+    @autoreleasepool {
+      _1ckngpe_BlockArgs_1bqef4y* args = [[_1ckngpe_BlockArgs_1bqef4y alloc] init];
+      args.block = weakSelfBlock;
+      args.arg0 = arg0;
+      directInvoke((__bridge_retained void*)args);
+    }
+  }, {
+    @autoreleasepool {
+      _1ckngpe_BlockArgs_1bqef4y* args = [[_1ckngpe_BlockArgs_1bqef4y alloc] init];
+      args.block = weakSelfBlock;
+      args.arg0 = arg0;
+      ctx->invokeBlockingPortBlock(port, (__bridge_retained void*)args, waiter);
+    }
+  });
+}
+
+__attribute__((visibility("default")))
 @interface _1ckngpe_BlockArgs_pfv6jd : NSObject
 @property (copy) id block;
 @property (strong) id arg0;
@@ -65,12 +111,12 @@ __attribute__((visibility("default")))
 @implementation _1ckngpe_BlockArgs_pfv6jd
 @end
 
-typedef void  (^_ListenerTrampoline)(id arg0, id arg1);
+typedef void  (^_ListenerTrampoline_1)(id arg0, id arg1);
 __attribute__((visibility("default"))) __attribute__((used))
-_ListenerTrampoline _1ckngpe_wrapListenerBlock_pfv6jd(
+_ListenerTrampoline_1 _1ckngpe_wrapListenerBlock_pfv6jd(
     int64_t port, DOBJC_Context* ctx) NS_RETURNS_RETAINED {
-  __block __weak _ListenerTrampoline weakSelfBlock = nil;
-  _ListenerTrampoline strongSelfBlock = [^void(id arg0, id arg1) {
+  __block __weak _ListenerTrampoline_1 weakSelfBlock = nil;
+  _ListenerTrampoline_1 strongSelfBlock = [^void(id arg0, id arg1) {
     @autoreleasepool {
       _1ckngpe_BlockArgs_pfv6jd* args = [[_1ckngpe_BlockArgs_pfv6jd alloc] init];
       args.block = weakSelfBlock;
@@ -83,11 +129,11 @@ _ListenerTrampoline _1ckngpe_wrapListenerBlock_pfv6jd(
   return strongSelfBlock;
 }
 
-typedef void  (^_BlockingTrampoline)(void * waiter, id arg0, id arg1);
+typedef void  (^_BlockingTrampoline_1)(void * waiter, id arg0, id arg1);
 __attribute__((visibility("default"))) __attribute__((used))
-_ListenerTrampoline _1ckngpe_wrapBlockingBlock_pfv6jd(int64_t port, DOBJC_Context* ctx,
+_ListenerTrampoline_1 _1ckngpe_wrapBlockingBlock_pfv6jd(int64_t port, DOBJC_Context* ctx,
     void (*directInvoke)(void*)) NS_RETURNS_RETAINED {
-  BLOCKING_BLOCK_IMPL(ctx, _ListenerTrampoline, ^void(id arg0, id arg1), {
+  BLOCKING_BLOCK_IMPL(ctx, _ListenerTrampoline_1, ^void(id arg0, id arg1), {
     @autoreleasepool {
       _1ckngpe_BlockArgs_pfv6jd* args = [[_1ckngpe_BlockArgs_pfv6jd alloc] init];
       args.block = weakSelfBlock;

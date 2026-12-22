@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pdf_viewer/pdf_viewer.dart';
+import 'package:native_pdf_viewer/native_pdf_viewer.dart';
 
 void main() {
   test('a failed open is not cached, so the next open can succeed', () async {

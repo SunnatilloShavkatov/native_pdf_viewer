@@ -1,8 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:pdf_viewer/src/highlight/pdf_highlight.dart';
-import 'package:pdf_viewer/src/pdf_document.dart';
-import 'package:pdf_viewer/src/text/pdf_text_layer.dart';
+import 'package:native_pdf_viewer/src/highlight/pdf_highlight.dart';
+import 'package:native_pdf_viewer/src/navigation/pdf_destination.dart';
+import 'package:native_pdf_viewer/src/pdf_document.dart';
+import 'package:native_pdf_viewer/src/search/pdf_text_match.dart';
+import 'package:native_pdf_viewer/src/search/pdf_text_searcher.dart';
+import 'package:native_pdf_viewer/src/text/pdf_text_layer.dart';
+import 'package:native_pdf_viewer/src/util/report_error.dart';
+import 'package:native_pdf_viewer/src/widgets/pdf_viewport.dart';
 
 /// A text selection on one page. [anchor] is the fixed end, [focus] follows the finger.
 @immutable
@@ -18,13 +25,113 @@ class PdfSelection {
   int get end => anchor < focus ? focus : anchor;
 }
 
-/// Owns the current selection (or the tapped highlight) and turns it into copied text, saved
-/// highlights, or deletions. Selections stay on one page: starting one on another page replaces the old one.
+/// Controls a `PdfView`: page navigation, zoom, text search, and the current selection.
+///
+/// The selection (or the tapped highlight) turns into copied text, saved highlights, or deletions. It stays on one
+/// page: starting one on another page replaces the old one. Pages are zero-based.
 class PdfViewController extends ChangeNotifier {
   PdfDocument? _document;
   PdfSelection? _selection;
   PdfTextLayer? _layer;
   String? _activeHighlightId;
+  PdfViewport? _viewport;
+  int _currentPage = 0;
+  double _zoom = 1;
+  bool _disposed = false;
+
+  /// Text search in the attached document.
+  late final PdfTextSearcher searcher = PdfTextSearcher(
+    document: () => _document,
+    startPage: () => _currentPage,
+    onShow: (PdfTextMatch match) => unawaited(_showMatch(match)),
+  );
+
+  /// True while a `PdfView` uses this controller. Navigation and zoom need one.
+  bool get isAttached => _viewport != null;
+
+  /// Pages of the attached document, or 0.
+  int get pageCount => _document?.pageCount ?? 0;
+
+  /// The page in the middle of the view.
+  int get currentPage => _currentPage;
+
+  /// Current zoom. At 1 the page fits the view.
+  double get zoom => _zoom;
+
+  /// Shows [page]. Throws [RangeError] when the document has no such page.
+  void jumpToPage(int page, {bool animate = false}) => goTo(PdfDestination(page: page), animate: animate);
+
+  /// Shows the target of a bookmark or an internal link. Throws [RangeError] when the document has no such page.
+  void goTo(PdfDestination destination, {bool animate = false}) {
+    final PdfViewport viewport = _requireViewport();
+    RangeError.checkValueInInterval(destination.page, 0, pageCount - 1, 'page');
+    viewport.reveal(destination.page, y: destination.top, animate: animate);
+  }
+
+  /// Shows the next page. Returns false on the last one.
+  bool nextPage({bool animate = true}) => _step(1, animate);
+
+  /// Shows the previous page. Returns false on the first one.
+  bool previousPage({bool animate = true}) => _step(-1, animate);
+
+  bool _step(int delta, bool animate) {
+    final int target = _currentPage + delta;
+    if (target < 0 || target >= pageCount) {
+      return false;
+    }
+    jumpToPage(target, animate: animate);
+    return true;
+  }
+
+  /// Zooms around the middle of the view. Clamped to the range the `PdfView` allows.
+  void setZoom(double zoom) => _requireViewport().zoomTo(zoom);
+
+  PdfViewport _requireViewport() => _viewport ?? (throw StateError('The controller is not attached to a PdfView.'));
+
+  Future<void> _showMatch(PdfTextMatch match) async {
+    final PdfDocument? document = _document;
+    if (document == null) {
+      return;
+    }
+    try {
+      final PdfTextLayer layer = await document.textLayer(match.page);
+      final List<Rect> rects = layer.rectsBetween(match.start, match.end);
+      if (rects.isNotEmpty && searcher.currentMatch == match) {
+        final Offset center = rects.first.center;
+        _viewport?.reveal(match.page, x: center.dx, y: center.dy, alignment: 0.5);
+      }
+    } on Object catch (error, stack) {
+      if (identical(document, _document) && !_disposed) {
+        reportPdfError(error, stack, 'while showing a search match on page ${match.page}');
+      }
+    }
+  }
+
+  /// Called by `PdfView` when it starts using this controller.
+  @internal
+  void attachViewport(PdfViewport viewport, {required int page, required double zoom}) {
+    _viewport = viewport;
+    _currentPage = page;
+    _zoom = zoom;
+  }
+
+  /// Called by `PdfView` when it stops using this controller. Ignored when another view has taken over.
+  @internal
+  void detachViewport(PdfViewport viewport) {
+    if (identical(_viewport, viewport)) {
+      _viewport = null;
+    }
+  }
+
+  /// Called by `PdfView` after the user or this controller moved the view.
+  @internal
+  void reportView({required int page, required double zoom}) {
+    if (page != _currentPage || zoom != _zoom) {
+      _currentPage = page;
+      _zoom = zoom;
+      notifyListeners();
+    }
+  }
 
   PdfSelection? get selection => _selection;
 
@@ -48,7 +155,16 @@ class PdfViewController extends ChangeNotifier {
       return;
     }
     _document = document;
-    clearSelection();
+    _selection = null;
+    _layer = null;
+    _activeHighlightId = null;
+    searcher.detach();
+    // Runs while the view builds, when listeners must not rebuild yet.
+    scheduleMicrotask(() {
+      if (!_disposed) {
+        notifyListeners();
+      }
+    });
   }
 
   /// Starts a selection at glyph [index] of [page]. [layer] must be the page's text layer.
@@ -166,5 +282,12 @@ class PdfViewController extends ChangeNotifier {
     clearSelection();
     await document.removeHighlight(id);
     return true;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    searcher.dispose();
+    super.dispose();
   }
 }

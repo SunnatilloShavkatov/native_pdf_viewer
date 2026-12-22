@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:hive_ce/hive.dart';
-import 'package:pdf_viewer/src/cache/pdf_cache.dart';
-import 'package:pdf_viewer/src/highlight/pdf_highlight.dart';
+import 'package:native_pdf_viewer/src/cache/pdf_cache.dart';
+import 'package:native_pdf_viewer/src/highlight/pdf_highlight.dart';
 
 /// [PdfCache] backed by hive_ce. Text layers and highlights are stored as JSON strings, so no
 /// TypeAdapters or code generation are needed.
@@ -15,7 +15,8 @@ import 'package:pdf_viewer/src/highlight/pdf_highlight.dart';
 class HivePdfCache implements PdfCache {
   new _(this._textLayers, this._highlights);
 
-  static const String _textLayerBox = 'pdf_viewer_text_layers';
+  // Bump the suffix when the native glyph boxes change, so old layers are not reused.
+  static const String _textLayerBox = 'pdf_viewer_text_layers_v2';
   static const String _highlightBox = 'pdf_viewer_highlights';
 
   static Future<HivePdfCache>? _opening;

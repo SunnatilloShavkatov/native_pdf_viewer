@@ -1,4 +1,4 @@
-group = "uz.plugin.pdf_viewer"
+group = "uz.plugin.native_pdf_viewer"
 version = "0.1.0"
 
 buildscript {
@@ -26,8 +26,7 @@ plugins {
 }
 
 android {
-    namespace = "uz.plugin.pdf_viewer"
-
+    namespace = "uz.plugin.native_pdf_viewer"
     compileSdk = 36
 
     compileOptions {

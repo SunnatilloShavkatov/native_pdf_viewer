@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pdf_viewer/pdf_viewer.dart';
+import 'package:native_pdf_viewer/native_pdf_viewer.dart';
 
 void main() {
   const String json = '[["a",0.1,0.1,0.2,0.2],["b",0.2,0.1,0.3,0.2],["c",0.3,0.1,0.4,0.2]]';

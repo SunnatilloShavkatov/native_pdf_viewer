@@ -1,12 +1,18 @@
 /// Flutter PDF viewer: native page rendering (PdfRenderer+PDFBox on Android, PDFKit on iOS),
-/// long-press text selection, copy, highlights, and hive_ce caching.
+/// page navigation and zoom, text search, bookmarks, links, long-press text selection, copy, highlights, and
+/// hive_ce caching.
 library;
 
 export 'src/cache/hive_pdf_cache.dart';
 export 'src/cache/pdf_cache.dart';
 export 'src/highlight/pdf_highlight.dart';
+export 'src/navigation/pdf_destination.dart';
+export 'src/navigation/pdf_link.dart';
+export 'src/navigation/pdf_outline_item.dart';
 export 'src/pdf_document.dart';
 export 'src/pdf_exception.dart';
 export 'src/pdf_view_controller.dart';
+export 'src/search/pdf_text_match.dart';
+export 'src/search/pdf_text_searcher.dart';
 export 'src/text/pdf_text_layer.dart';
 export 'src/widgets/pdf_view.dart';

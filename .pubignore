@@ -1,3 +1,5 @@
+# Pub reads this file instead of .gitignore, so everything ignored there must be listed here too.
+
 # Miscellaneous
 *.class
 *.log
@@ -25,6 +27,7 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
+/coverage/
 /pubspec.lock
 /devtools_options.yaml
 
@@ -39,10 +42,24 @@ app.*.map.json
 
 # SwiftPM build cache
 **/.build/
+.swiftpm/
+
+# Secrets and signing files
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
 
 # Dev-only files
-/CLAUDE.md
+CLAUDE.md
+CLAUDE.local.md
 AGENTS.md
+.claude/
 /tool/
 /test/
 

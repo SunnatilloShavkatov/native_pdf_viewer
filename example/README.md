@@ -1,6 +1,6 @@
-# pdf_viewer_example
+# native_pdf_viewer_example
 
-Demonstrates how to use the pdf_viewer plugin.
+Demonstrates how to use the native_pdf_viewer plugin.
 
 ## Getting Started
 

@@ -1,4 +1,4 @@
-/// Small least-recently-used map for rendered page images.
+/// Small least-recently-used map, for example for rendered page images.
 class LruCache<K, V> {
   new(this.capacity);
 

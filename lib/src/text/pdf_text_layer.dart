@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
+
 /// One glyph and its box, normalized to the page (0..1, top-left origin).
 class PdfChar {
   const new(this.char, this.box);
@@ -51,7 +53,7 @@ class PdfTextLayer {
     final (int from, int to) = _ordered(start, end);
     final StringBuffer buffer = StringBuffer();
     for (int i = from; i <= to; i++) {
-      if (i > from && _breaksBefore(i)) {
+      if (i > from && breaksBefore(i)) {
         buffer.write(_sameLine(chars[i - 1].box, chars[i].box) ? ' ' : '\n');
       }
       buffer.write(chars[i].char);
@@ -67,10 +69,10 @@ class PdfTextLayer {
     }
     int start = index;
     int end = index;
-    while (start > 0 && isWordChar(start - 1) && !_breaksBefore(start)) {
+    while (start > 0 && isWordChar(start - 1) && !breaksBefore(start)) {
       start--;
     }
-    while (end < chars.length - 1 && isWordChar(end + 1) && !_breaksBefore(end + 1)) {
+    while (end < chars.length - 1 && isWordChar(end + 1) && !breaksBefore(end + 1)) {
       end++;
     }
     return (start, end);
@@ -81,7 +83,8 @@ class PdfTextLayer {
 
   /// True when glyph [i] starts a new word or line after glyph `i - 1`, judged by the gap between their boxes.
   /// Blank glyphs already carry the break, so they never add another one.
-  bool _breaksBefore(int i) {
+  @internal
+  bool breaksBefore(int i) {
     if (i <= 0) {
       return false;
     }

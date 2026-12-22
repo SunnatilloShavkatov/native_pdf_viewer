@@ -1,34 +1,51 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pdf_viewer/src/highlight/pdf_highlight.dart';
-import 'package:pdf_viewer/src/pdf_document.dart';
-import 'package:pdf_viewer/src/pdf_view_controller.dart';
-import 'package:pdf_viewer/src/text/pdf_text_layer.dart';
-import 'package:pdf_viewer/src/widgets/pdf_overlay_painter.dart';
+import 'package:native_pdf_viewer/src/highlight/pdf_highlight.dart';
+import 'package:native_pdf_viewer/src/navigation/pdf_link.dart';
+import 'package:native_pdf_viewer/src/pdf_document.dart';
+import 'package:native_pdf_viewer/src/pdf_view_controller.dart';
+import 'package:native_pdf_viewer/src/search/pdf_text_match.dart';
+import 'package:native_pdf_viewer/src/text/pdf_text_layer.dart';
+import 'package:native_pdf_viewer/src/util/report_error.dart';
+import 'package:native_pdf_viewer/src/widgets/pdf_overlay_painter.dart';
 
 /// One page: the rendered image, SelectableText-like selection (double tap or long press to select a word,
-/// drag the handles to adjust), and saved highlights on top. Tapping a highlight picks it for deletion.
+/// drag the handles to adjust), and saved highlights, search matches and links on top. Tapping a highlight picks it
+/// for deletion.
 class PdfPageView extends StatefulWidget {
   const new({
     super.key,
     required this.document,
     required this.controller,
     required this.page,
-    required this.width,
-    required this.devicePixelRatio,
+    required this.size,
+    required this.pixelWidth,
     required this.selectionColor,
+    required this.searchColor,
+    required this.currentSearchColor,
+    required this.onLinkTap,
+    this.onDoubleTapZoom,
   });
 
   final PdfDocument document;
   final PdfViewController controller;
   final int page;
 
-  /// Logical width of the page in the list.
-  final double width;
-  final double devicePixelRatio;
+  /// Size of the page in logical pixels.
+  final Size size;
+
+  /// Width of the rendered image in physical pixels.
+  final int pixelWidth;
   final Color selectionColor;
+  final Color searchColor;
+  final Color currentSearchColor;
+  final ValueChanged<PdfLink> onLinkTap;
+
+  /// Called with the global position of a double tap. When null, a double tap selects a word.
+  final ValueChanged<Offset>? onDoubleTapZoom;
 
   @override
   State<PdfPageView> createState() => _PdfPageViewState();
@@ -38,71 +55,114 @@ class _PdfPageViewState extends State<PdfPageView> {
   static const double _handleSize = 24;
   static const double _handleDot = 12;
 
-  late Future<Uint8List> _image;
-  PdfTextLayer? _loadedLayer;
-  int _layerRequest = 0;
-  int? _pixelWidth;
+  /// A page that leaves the screen sooner is never loaded, so a fast scroll does not queue work for every page it
+  /// passes.
+  static const Duration _loadDelay = Duration(milliseconds: 50);
+
+  Timer? _loadTimer;
+  Uint8List? _image;
+  bool _imageFailed = false;
+  PdfTextLayer? _layer;
+  List<PdfLink> _links = const <PdfLink>[];
+
+  /// Grow with every load, so a result for a page or size we no longer show is dropped.
+  int _pageRequest = 0;
+  int _imageRequest = 0;
+
   final GlobalKey _pageKey = GlobalKey();
-  Offset? _lastTap;
+  TapDownDetails? _lastTap;
 
   /// Glyph index that stays put while a selection handle is dragged.
   int? _dragFixed;
+  PdfSelection? _pressedWord;
+
+  /// Boxes of the search matches on this page, computed once per result list.
+  List<PdfTextMatch> _matches = const <PdfTextMatch>[];
+  List<List<Rect>> _matchRects = const <List<Rect>>[];
 
   @override
   void initState() {
     super.initState();
-    _loadLayer();
-    _loadImage();
+    _loadPage();
   }
 
   @override
   void didUpdateWidget(PdfPageView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final bool pageChanged = oldWidget.document != widget.document || oldWidget.page != widget.page;
-    if (pageChanged) {
-      _loadLayer();
-    }
-    if (pageChanged || _targetPixelWidth() != _pixelWidth) {
-      _loadImage();
+    if (oldWidget.document != widget.document || oldWidget.page != widget.page) {
+      _loadPage();
+    } else if (oldWidget.pixelWidth != widget.pixelWidth && !(_loadTimer?.isActive ?? false)) {
+      unawaited(_loadImage());
     }
   }
 
-  int _targetPixelWidth() => (widget.width * widget.devicePixelRatio).round();
-
-  void _loadImage() {
-    _pixelWidth = _targetPixelWidth();
-    _image = widget.document.renderPage(widget.page, width: _pixelWidth!);
+  @override
+  void dispose() {
+    _loadTimer?.cancel();
+    super.dispose();
   }
 
-  void _loadLayer() {
-    final int request = ++_layerRequest;
-    _loadedLayer = null;
+  void _loadPage() {
+    _pageRequest++;
+    _imageRequest++;
+    _image = null;
+    _imageFailed = false;
+    _layer = null;
+    _links = const <PdfLink>[];
+    _matches = const <PdfTextMatch>[];
+    _matchRects = const <List<Rect>>[];
+    _loadTimer?.cancel();
+    if (widget.document.isPageRendered(widget.page, width: widget.pixelWidth)) {
+      _loadContents();
+    } else {
+      _loadTimer = Timer(_loadDelay, _loadContents);
+    }
+  }
+
+  void _loadContents() {
+    unawaited(_loadImage());
     unawaited(
-      widget.document
-          .textLayer(widget.page)
-          .then(
-            (PdfTextLayer layer) {
-              // A layer for a page or document we no longer show must not replace the current one.
-              if (request == _layerRequest) {
-                _loadedLayer = layer;
-              }
-            },
-            onError: (Object error, StackTrace stack) {
-              FlutterError.reportError(
-                FlutterErrorDetails(
-                  exception: error,
-                  stack: stack,
-                  library: 'pdf_viewer',
-                  context: ErrorDescription('while extracting the text layer of page ${widget.page}'),
-                ),
-              );
-            },
-          ),
+      _loadPart('extracting the text layer', widget.document.textLayer, (PdfTextLayer layer) => _layer = layer),
     );
+    unawaited(_loadPart('reading the links', widget.document.links, (List<PdfLink> links) => _links = links));
   }
 
-  void _onTapUp(TapUpDetails details, Size size) {
-    final Offset point = _normalize(details.localPosition, size);
+  /// The previous image stays on screen, stretched, until the new one is ready.
+  Future<void> _loadImage() async {
+    final int request = ++_imageRequest;
+    Uint8List? image;
+    try {
+      image = await widget.document.renderPage(widget.page, width: widget.pixelWidth);
+    } on Object {
+      // Shown as a broken image.
+      image = null;
+    }
+    if (mounted && request == _imageRequest) {
+      setState(() {
+        _image = image ?? _image;
+        _imageFailed = image == null;
+      });
+    }
+  }
+
+  /// Loads a part the page can be shown without, so a failure is only reported.
+  Future<void> _loadPart<T>(String action, Future<T> Function(int page) load, ValueChanged<T> show) async {
+    final int request = _pageRequest;
+    final int page = widget.page;
+    try {
+      final T value = await load(page);
+      if (mounted && request == _pageRequest) {
+        setState(() => show(value));
+      }
+    } on Object catch (error, stack) {
+      if (mounted && request == _pageRequest) {
+        reportPdfError(error, stack, 'while $action of page $page');
+      }
+    }
+  }
+
+  void _onTapUp(TapUpDetails details) {
+    final Offset point = _normalize(details.localPosition);
     for (final PdfHighlight highlight in widget.document.highlightsForPage(widget.page)) {
       if (highlight.rects.any((Rect rect) => rect.contains(point))) {
         widget.controller.selectHighlight(highlight.id);
@@ -110,41 +170,54 @@ class _PdfPageViewState extends State<PdfPageView> {
       }
     }
     widget.controller.clearSelection();
+    for (final PdfLink link in _links) {
+      if (link.rect.contains(point)) {
+        widget.onLinkTap(link);
+        return;
+      }
+    }
   }
 
-  void _onDoubleTap(Size size) {
-    final PdfTextLayer? layer = _loadedLayer;
-    final Offset? tap = _lastTap;
-    if (layer == null || tap == null) {
+  void _onDoubleTap() {
+    final TapDownDetails? tap = _lastTap;
+    if (tap == null) {
       return;
     }
-    _selectWordAt(layer, tap, size);
-  }
-
-  void _onLongPressStart(LongPressStartDetails details, Size size) {
-    final PdfTextLayer? layer = _loadedLayer;
-    if (layer == null) {
-      return;
+    final ValueChanged<Offset>? zoom = widget.onDoubleTapZoom;
+    if (zoom != null) {
+      zoom(tap.globalPosition);
+    } else {
+      _selectWordAt(tap.localPosition);
     }
-    _selectWordAt(layer, details.localPosition, size);
   }
 
-  void _selectWordAt(PdfTextLayer layer, Offset local, Size size) {
-    final int? index = layer.indexAt(_normalize(local, size));
-    if (index != null) {
+  void _selectWordAt(Offset local) {
+    final PdfTextLayer? layer = _layer;
+    final int? index = layer?.indexAt(_normalize(local));
+    if (layer != null && index != null) {
       widget.controller.selectWord(widget.page, layer, index);
     }
   }
 
-  void _onLongPressMoveUpdate(LongPressMoveUpdateDetails details, Size size) {
-    final PdfTextLayer? layer = _loadedLayer;
+  void _onLongPressStart(LongPressStartDetails details) {
+    _selectWordAt(details.localPosition);
     final PdfSelection? selection = widget.controller.selection;
-    if (layer == null || selection == null || selection.page != widget.page) {
+    _pressedWord = selection?.page == widget.page ? selection : null;
+  }
+
+  /// Extends the selection word by word. The word pressed first always stays selected.
+  void _onLongPressMoveUpdate(LongPressMoveUpdateDetails details) {
+    final PdfSelection? pressed = _pressedWord;
+    final PdfTextLayer? layer = _layer;
+    final int? index = layer?.indexAt(_normalize(details.localPosition));
+    if (pressed == null || layer == null || index == null) {
       return;
     }
-    final int? index = layer.indexAt(_normalize(details.localPosition, size));
-    if (index != null) {
-      widget.controller.extendSelection(index);
+    final (int start, int end) = layer.wordBounds(index);
+    if (start < pressed.start) {
+      widget.controller.dragSelectionEdge(pressed.end, start);
+    } else {
+      widget.controller.dragSelectionEdge(pressed.start, max(end, pressed.end));
     }
   }
 
@@ -156,15 +229,13 @@ class _PdfPageViewState extends State<PdfPageView> {
     _dragFixed = isStartHandle ? selection.end : selection.start;
   }
 
-  void _onHandleDragUpdate(DragUpdateDetails details, Size size) {
+  void _onHandleDragUpdate(DragUpdateDetails details) {
     final int? fixed = _dragFixed;
-    final PdfTextLayer? layer = _loadedLayer;
     final RenderBox? box = _pageKey.currentContext?.findRenderObject() as RenderBox?;
-    if (fixed == null || layer == null || box == null) {
+    if (fixed == null || box == null) {
       return;
     }
-    final Offset local = box.globalToLocal(details.globalPosition);
-    final int? index = layer.indexAt(_normalize(local, size));
+    final int? index = _layer?.indexAt(_normalize(box.globalToLocal(details.globalPosition)));
     if (index != null) {
       widget.controller.dragSelectionEdge(fixed, index);
     }
@@ -174,11 +245,33 @@ class _PdfPageViewState extends State<PdfPageView> {
     _dragFixed = null;
   }
 
-  static Offset _normalize(Offset local, Size size) => Offset(local.dx / size.width, local.dy / size.height);
+  Offset _normalize(Offset local) => Offset(local.dx / widget.size.width, local.dy / widget.size.height);
 
-  static Offset _scale(Offset normalized, Size size) => Offset(normalized.dx * size.width, normalized.dy * size.height);
+  Offset _scale(Offset normalized) => Offset(normalized.dx * widget.size.width, normalized.dy * widget.size.height);
 
-  Widget _handle({required Offset at, required bool isStartHandle, required Size size}) {
+  /// Boxes of the matches on this page, without the current one, and of the current one.
+  (List<Rect> others, List<Rect> current) _searchRects() {
+    final PdfTextLayer? layer = _layer;
+    final List<PdfTextMatch> matches = widget.controller.searcher.matchesOnPage(widget.page);
+    if (layer == null || matches.isEmpty) {
+      return (const <Rect>[], const <Rect>[]);
+    }
+    if (!identical(matches, _matches)) {
+      _matches = matches;
+      _matchRects = <List<Rect>>[for (final PdfTextMatch match in matches) layer.rectsBetween(match.start, match.end)];
+    }
+    final PdfTextMatch? shown = widget.controller.searcher.currentMatch;
+    final int current = shown == null || shown.page != widget.page ? -1 : matches.indexOf(shown);
+    return (
+      <Rect>[
+        for (int i = 0; i < _matchRects.length; i++)
+          if (i != current) ..._matchRects[i],
+      ],
+      current < 0 ? const <Rect>[] : _matchRects[current],
+    );
+  }
+
+  Widget _handle({required Offset at, required bool isStartHandle}) {
     // The dot sits just below the text line, the hit area is larger than the dot.
     final Offset center = Offset(at.dx, at.dy + 6);
     return Positioned(
@@ -189,7 +282,7 @@ class _PdfPageViewState extends State<PdfPageView> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onPanStart: (DragStartDetails _) => _onHandleDragStart(isStartHandle),
-        onPanUpdate: (DragUpdateDetails details) => _onHandleDragUpdate(details, size),
+        onPanUpdate: _onHandleDragUpdate,
         onPanEnd: (DragEndDetails _) => _onHandleDragEnd(),
         onPanCancel: _onHandleDragEnd,
         child: Center(
@@ -203,68 +296,62 @@ class _PdfPageViewState extends State<PdfPageView> {
     );
   }
 
+  Widget _content(Uint8List image) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTapUp: _onTapUp,
+    onDoubleTapDown: (TapDownDetails details) => _lastTap = details,
+    onDoubleTap: _onDoubleTap,
+    onLongPressStart: _onLongPressStart,
+    onLongPressMoveUpdate: _onLongPressMoveUpdate,
+    child: ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[widget.controller, widget.controller.searcher, widget.document]),
+      builder: (BuildContext context, Widget? child) {
+        final PdfSelection? selection = widget.controller.selection;
+        final PdfTextLayer? layer = _layer;
+        final List<Rect> selected = selection != null && selection.page == widget.page && layer != null
+            ? layer.rectsBetween(selection.start, selection.end)
+            : const <Rect>[];
+        final (List<Rect> matches, List<Rect> currentMatch) = _searchRects();
+        return Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            CustomPaint(
+              foregroundPainter: PdfOverlayPainter(
+                highlights: widget.document.highlightsForPage(widget.page),
+                selection: selected,
+                selectionColor: widget.selectionColor,
+                matches: matches,
+                currentMatch: currentMatch,
+                matchColor: widget.searchColor,
+                currentMatchColor: widget.currentSearchColor,
+              ),
+              child: child,
+            ),
+            if (selected.isNotEmpty) ...<Widget>[
+              _handle(at: _scale(selected.first.bottomLeft), isStartHandle: true),
+              _handle(at: _scale(selected.last.bottomRight), isStartHandle: false),
+            ],
+          ],
+        );
+      },
+      child: Image.memory(image, fit: BoxFit.fill, gaplessPlayback: true),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final Size pageSize = widget.document.pageSize(widget.page);
-    final double aspect = pageSize.height / pageSize.width;
-    final Size size = Size(widget.width, widget.width * aspect);
-
-    return SizedBox(
+    final Uint8List? image = _image;
+    return SizedBox.fromSize(
       key: _pageKey,
-      width: size.width,
-      height: size.height,
-      child: FutureBuilder<Uint8List>(
-        future: _image,
-        builder: (BuildContext context, AsyncSnapshot<Uint8List> snapshot) {
-          final Uint8List? bytes = snapshot.data;
-          if (snapshot.hasError) {
-            return const Center(child: Icon(Icons.broken_image_outlined));
-          }
-          if (bytes == null) {
-            return const ColoredBox(
+      size: widget.size,
+      child: _imageFailed
+          ? const Center(child: Icon(Icons.broken_image_outlined))
+          : image == null
+          ? const ColoredBox(
               color: Colors.white,
               child: Center(child: CircularProgressIndicator()),
-            );
-          }
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (TapUpDetails details) => _onTapUp(details, size),
-            onDoubleTapDown: (TapDownDetails details) {
-              _lastTap = details.localPosition;
-            },
-            onDoubleTap: () => _onDoubleTap(size),
-            onLongPressStart: (LongPressStartDetails details) => _onLongPressStart(details, size),
-            onLongPressMoveUpdate: (LongPressMoveUpdateDetails details) => _onLongPressMoveUpdate(details, size),
-            child: ListenableBuilder(
-              listenable: Listenable.merge(<Listenable>[widget.controller, widget.document]),
-              builder: (BuildContext context, Widget? child) {
-                final PdfSelection? selection = widget.controller.selection;
-                final PdfTextLayer? layer = _loadedLayer;
-                final List<Rect> selected = selection != null && selection.page == widget.page && layer != null
-                    ? layer.rectsBetween(selection.start, selection.end)
-                    : const <Rect>[];
-                return Stack(
-                  fit: StackFit.expand,
-                  children: <Widget>[
-                    CustomPaint(
-                      foregroundPainter: PdfOverlayPainter(
-                        highlights: widget.document.highlightsForPage(widget.page),
-                        selection: selected,
-                        selectionColor: widget.selectionColor,
-                      ),
-                      child: Image.memory(bytes, fit: BoxFit.fill, gaplessPlayback: true, width: size.width),
-                    ),
-                    if (selected.isNotEmpty) ...<Widget>[
-                      _handle(at: _scale(selected.first.bottomLeft, size), isStartHandle: true, size: size),
-                      _handle(at: _scale(selected.last.bottomRight, size), isStartHandle: false, size: size),
-                    ],
-                  ],
-                );
-              },
-            ),
-          );
-        },
-      ),
+            )
+          : _content(image),
     );
   }
 }

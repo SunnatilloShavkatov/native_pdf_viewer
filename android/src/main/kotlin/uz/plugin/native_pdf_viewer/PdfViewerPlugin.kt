@@ -1,4 +1,4 @@
-package uz.plugin.pdf_viewer
+package uz.plugin.native_pdf_viewer
 
 import android.content.Context
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader

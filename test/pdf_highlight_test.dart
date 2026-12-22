@@ -1,32 +1,15 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pdf_viewer/pdf_viewer.dart';
-import 'package:pdf_viewer/src/native/pdf_native.dart';
+import 'package:native_pdf_viewer/native_pdf_viewer.dart';
+import 'package:native_pdf_viewer/src/native/pdf_native.dart';
 
-class _FakeNative implements PdfNative {
-  @override
-  Future<int> openFile(String path) async => 1;
-  @override
-  Future<int> openBytes(Uint8List bytes) async => 1;
-  @override
-  int pageCount(int docId) => 1;
-  @override
-  double pageWidth(int docId, int page) => 612;
-  @override
-  double pageHeight(int docId, int page) => 792;
-  @override
-  Future<Uint8List> renderPage(int docId, int page, int width) async => Uint8List(0);
-  @override
-  Future<String> textLayer(int docId, int page) async => '[]';
-  @override
-  void close(int docId) {}
-}
+import 'support/fake_pdf_native.dart';
 
 void main() {
   const String json = '[["a",0.1,0.1,0.2,0.2],["b",0.2,0.1,0.3,0.2],["c",0.3,0.1,0.4,0.2]]';
 
-  setUp(() => PdfNative.instance = _FakeNative());
+  setUp(() => PdfNative.instance = const FakePdfNative(pages: 1));
 
   Future<(PdfDocument, PdfViewController)> openWithController() async {
     final PdfDocument doc = await PdfDocument.openBytes(Uint8List(4));

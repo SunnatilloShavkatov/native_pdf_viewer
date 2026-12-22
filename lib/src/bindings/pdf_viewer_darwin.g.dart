@@ -15,6 +15,19 @@ const _$objcVersionCheck = objc.ObjCVersionCheck(9, 6);
     ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<objc.ObjCObjectImpl> args)>>,
   )
 >(isLeaf: true)
+external ffi.Pointer<objc.ObjCBlockImpl> _1ckngpe_wrapBlockingBlock_1bqef4y(
+  int port,
+  ffi.Pointer<objc.DOBJC_Context> context,
+  ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<objc.ObjCObjectImpl> args)>> directInvoke,
+);
+
+@ffi.Native<
+  ffi.Pointer<objc.ObjCBlockImpl> Function(
+    ffi.Int64,
+    ffi.Pointer<objc.DOBJC_Context>,
+    ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<objc.ObjCObjectImpl> args)>>,
+  )
+>(isLeaf: true)
 external ffi.Pointer<objc.ObjCBlockImpl> _1ckngpe_wrapBlockingBlock_pfv6jd(
   int port,
   ffi.Pointer<objc.DOBJC_Context> context,
@@ -22,10 +35,120 @@ external ffi.Pointer<objc.ObjCBlockImpl> _1ckngpe_wrapBlockingBlock_pfv6jd(
 );
 
 @ffi.Native<ffi.Pointer<objc.ObjCBlockImpl> Function(ffi.Int64, ffi.Pointer<objc.DOBJC_Context>)>(isLeaf: true)
+external ffi.Pointer<objc.ObjCBlockImpl> _1ckngpe_wrapListenerBlock_1bqef4y(
+  int port,
+  ffi.Pointer<objc.DOBJC_Context> context,
+);
+
+@ffi.Native<ffi.Pointer<objc.ObjCBlockImpl> Function(ffi.Int64, ffi.Pointer<objc.DOBJC_Context>)>(isLeaf: true)
 external ffi.Pointer<objc.ObjCBlockImpl> _1ckngpe_wrapListenerBlock_pfv6jd(
   int port,
   ffi.Pointer<objc.DOBJC_Context> context,
 );
+
+/// Construction methods for `objc.ObjCBlock<ffi.Void Function(ffi.Int32)>`.
+abstract final class ObjCBlock_ffiVoid_Int32 {
+  /// Returns a block that wraps the given raw block pointer.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Int32)> fromPointer(
+    ffi.Pointer<objc.ObjCBlockImpl> pointer, {
+    bool retain = false,
+    bool release = false,
+  }) => objc.ObjCBlock<ffi.Void Function(ffi.Int32)>(pointer, retain: retain, release: release);
+
+  /// Creates a block from a C function pointer.
+  ///
+  /// This block must be invoked by native code running on the same thread as
+  /// the isolate that registered it. Invoking the block on the wrong thread
+  /// will result in a crash.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Int32)> fromFunctionPointer(
+    ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Int32 arg0)>> ptr,
+  ) => objc.ObjCBlock<ffi.Void Function(ffi.Int32)>(
+    objc.newPointerBlock(_fnPtrCallable, ptr.cast()),
+    retain: false,
+    release: true,
+  );
+
+  /// Creates a block from a Dart function.
+  ///
+  /// This block must be invoked by native code running on the same thread as
+  /// the isolate that registered it. Invoking the block on the wrong thread
+  /// will result in a crash.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Int32)> fromFunction(
+    void Function(int) fn, {
+    bool keepIsolateAlive = true,
+  }) => objc.ObjCBlock<ffi.Void Function(ffi.Int32)>(
+    objc.newClosureBlock(_closureCallable, (int arg0) {
+      return fn(arg0);
+    }, keepIsolateAlive),
+    retain: false,
+    release: true,
+  );
+
+  /// Creates a listener block from a Dart function.
+  ///
+  /// This block can be invoked from any thread, but only supports void
+  /// functions, and is not run synchronously. Async functions (ie returning
+  /// Future<void>) are not supported.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Int32)> listener(void Function(int) fn, {bool keepIsolateAlive = true}) {
+    return objc.ObjCBlock<ffi.Void Function(ffi.Int32)>(
+      objc.newBlockPort(_1ckngpe_wrapListenerBlock_1bqef4y, (ffi.Pointer<objc.ObjCObjectImpl> rawArgs) {
+        final args = _BlockArgs_1liq3c0.fromPointer(rawArgs, retain: false, release: false);
+
+        fn(args.arg0);
+      }, keepIsolateAlive),
+      retain: false,
+      release: true,
+    );
+  }
+
+  /// Creates a blocking block from a Dart function.
+  ///
+  /// This callback can be invoked from any native thread, and will block the
+  /// caller until the callback is handled by the Dart isolate that created
+  /// the block. Async functions (ie returning Future<void>) are not supported.
+  ///
+  /// If `keepIsolateAlive` is true, this block will keep this isolate alive
+  /// until it is garbage collected by both Dart and ObjC. If the owner isolate
+  /// has shut down, and the block is invoked by native code, it may block
+  /// indefinitely, or have other undefined behavior.
+  static objc.ObjCBlock<ffi.Void Function(ffi.Int32)> blocking(void Function(int) fn, {bool keepIsolateAlive = true}) {
+    return objc.ObjCBlock<ffi.Void Function(ffi.Int32)>(
+      objc.newBlockingBlockPort(_1ckngpe_wrapBlockingBlock_1bqef4y, (ffi.Pointer<objc.ObjCObjectImpl> rawArgs) {
+        final args = _BlockArgs_1liq3c0.fromPointer(rawArgs, retain: false, release: false);
+
+        fn(args.arg0);
+      }, keepIsolateAlive),
+      retain: false,
+      release: true,
+    );
+  }
+
+  static void _fnPtrTrampoline(ffi.Pointer<objc.ObjCBlockImpl> block, int arg0) => block.ref.target
+      .cast<ffi.NativeFunction<ffi.Void Function(ffi.Int32 arg0)>>()
+      .asFunction<void Function(int)>()(arg0);
+  static ffi.Pointer<ffi.Void> _fnPtrCallable =
+      ffi.Pointer.fromFunction<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Int32)>(_fnPtrTrampoline).cast();
+  static void _closureTrampoline(ffi.Pointer<objc.ObjCBlockImpl> block, int arg0) =>
+      (objc.getBlockClosure(block) as void Function(int))(arg0);
+  static ffi.Pointer<ffi.Void> _closureCallable =
+      ffi.Pointer.fromFunction<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl>, ffi.Int32)>(_closureTrampoline)
+          .cast();
+}
+
+/// Call operator for `objc.ObjCBlock<ffi.Void Function(ffi.Int32)>`.
+extension ObjCBlock_ffiVoid_Int32$CallExtension on objc.ObjCBlock<ffi.Void Function(ffi.Int32)> {
+  void call(int arg0) {
+    return ref.pointer.ref.invoke
+        .cast<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<objc.ObjCBlockImpl> block, ffi.Int32 arg0)>>()
+        .asFunction<void Function(ffi.Pointer<objc.ObjCBlockImpl>, int)>()(ref.pointer, arg0);
+  }
+}
 
 /// Construction methods for `objc.ObjCBlock<ffi.Void Function(objc.NSData?, objc.NSString?)>`.
 abstract final class ObjCBlock_ffiVoid_NSData_NSString {
@@ -389,22 +512,65 @@ extension type PdfViewerApi._(objc.ObjCObject object$) implements objc.ObjCObjec
     _objc_msgSend_1bqef4y(_class_PdfViewerApi, _sel_close_, docId);
   }
 
+  /// links:page:completion:
+  static void links(
+    int docId, {
+    required int page,
+    required objc.ObjCBlock<ffi.Void Function(objc.NSString?, objc.NSString?)> completion,
+  }) {
+    final _$$ref = completion.ref;
+    _objc_msgSend_83sg9o(_class_PdfViewerApi, _sel_links_page_completion_, docId, page, _$$ref.pointer);
+  }
+
   /// new
   static PdfViewerApi new$() {
     final $ret = _objc_msgSend_151sglz(_class_PdfViewerApi, _sel_new);
     return PdfViewerApi.fromPointer($ret, retain: false, release: true);
   }
 
-  /// openBytes:
-  static int openBytes(objc.NSData data) {
+  /// openBytes:password:completion:
+  static void openBytes(
+    objc.NSData data, {
+    objc.NSString? password,
+    required objc.ObjCBlock<ffi.Void Function(ffi.Int32)> completion,
+  }) {
     final _$$ref = data.ref;
-    return _objc_msgSend_fd28sq(_class_PdfViewerApi, _sel_openBytes_, _$$ref.pointer);
+    final _$$ref$1 = password?.ref;
+    final _$$ref$2 = completion.ref;
+    _objc_msgSend_18qun1e(
+      _class_PdfViewerApi,
+      _sel_openBytes_password_completion_,
+      _$$ref.pointer,
+      _$$ref$1?.pointer ?? ffi.nullptr,
+      _$$ref$2.pointer,
+    );
   }
 
-  /// openFile:
-  static int openFile(objc.NSString path) {
+  /// openFile:password:completion:
+  static void openFile(
+    objc.NSString path, {
+    objc.NSString? password,
+    required objc.ObjCBlock<ffi.Void Function(ffi.Int32)> completion,
+  }) {
     final _$$ref = path.ref;
-    return _objc_msgSend_fd28sq(_class_PdfViewerApi, _sel_openFile_, _$$ref.pointer);
+    final _$$ref$1 = password?.ref;
+    final _$$ref$2 = completion.ref;
+    _objc_msgSend_18qun1e(
+      _class_PdfViewerApi,
+      _sel_openFile_password_completion_,
+      _$$ref.pointer,
+      _$$ref$1?.pointer ?? ffi.nullptr,
+      _$$ref$2.pointer,
+    );
+  }
+
+  /// outline:completion:
+  static void outline(
+    int docId, {
+    required objc.ObjCBlock<ffi.Void Function(objc.NSString?, objc.NSString?)> completion,
+  }) {
+    final _$$ref = completion.ref;
+    _objc_msgSend_vhb0ih(_class_PdfViewerApi, _sel_outline_completion_, docId, _$$ref.pointer);
   }
 
   /// pageCount:
@@ -499,6 +665,30 @@ extension _BlockArgs_1e91e7m$Methods on _BlockArgs_1e91e7m {
   }
 }
 
+extension type _BlockArgs_1liq3c0._(objc.ObjCObject object$) implements objc.ObjCObject {
+  /// Constructs a [_BlockArgs_1liq3c0] that points to the same underlying object as [other].
+  _BlockArgs_1liq3c0.as(objc.ObjCObject other) : object$ = other {
+    assert(isA(object$));
+  }
+
+  /// Constructs a [_BlockArgs_1liq3c0] that wraps the given raw object pointer.
+  _BlockArgs_1liq3c0.fromPointer(ffi.Pointer<objc.ObjCObjectImpl> other, {bool retain = false, bool release = false})
+    : object$ = objc.ObjCObject(other, retain: retain, release: release) {
+    assert(isA(object$));
+  }
+
+  /// Returns whether [obj] is an instance of [_BlockArgs_1liq3c0].
+  static bool isA(objc.ObjCObject? obj) =>
+      obj == null ? false : _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class__BlockArgs_1liq3c0);
+}
+
+extension _BlockArgs_1liq3c0$Methods on _BlockArgs_1liq3c0 {
+  int get arg0 {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_1gcq84o(_$$ref.pointer, _sel_arg0);
+  }
+}
+
 extension type _BlockArgs_svepkd._(objc.ObjCObject object$) implements objc.ObjCObject {
   /// Constructs a [_BlockArgs_svepkd] that points to the same underlying object as [other].
   _BlockArgs_svepkd.as(objc.ObjCObject other) : object$ = other {
@@ -542,6 +732,12 @@ final _class__BlockArgs_1e91e7m = objc.getClass(
   "_1ckngpe_BlockArgs_pfv6jd",
   () => ffi.Native.addressOf<ffi.Pointer<objc.ObjCObjectImpl>>(_class__BlockArgs_1e91e7m_raw).cast(),
 );
+@ffi.Native<ffi.Pointer<objc.ObjCObjectImpl>>(symbol: 'OBJC_CLASS_\$__1ckngpe_BlockArgs_1bqef4y')
+external ffi.Pointer<objc.ObjCObjectImpl> _class__BlockArgs_1liq3c0_raw;
+final _class__BlockArgs_1liq3c0 = objc.getClass(
+  "_1ckngpe_BlockArgs_1bqef4y",
+  () => ffi.Native.addressOf<ffi.Pointer<objc.ObjCObjectImpl>>(_class__BlockArgs_1liq3c0_raw).cast(),
+);
 @ffi.Native<ffi.Pointer<objc.ObjCObjectImpl>>(symbol: 'OBJC_CLASS_\$__1ckngpe_BlockArgs_pfv6jd')
 external ffi.Pointer<objc.ObjCObjectImpl> _class__BlockArgs_svepkd_raw;
 final _class__BlockArgs_svepkd = objc.getClass(
@@ -577,6 +773,27 @@ final _objc_msgSend_18cmp4z = objc.msgSendPointer
         int,
         int,
         int,
+        ffi.Pointer<objc.ObjCBlockImpl>,
+      )
+    >();
+final _objc_msgSend_18qun1e = objc.msgSendPointer
+    .cast<
+      ffi.NativeFunction<
+        ffi.Void Function(
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCSelector>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCBlockImpl>,
+        )
+      >
+    >()
+    .asFunction<
+      void Function(
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCSelector>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
         ffi.Pointer<objc.ObjCBlockImpl>,
       )
     >();
@@ -629,6 +846,9 @@ final _objc_msgSend_1fawvt2Fpret = objc.msgSendFpretPointer
       >
     >()
     .asFunction<double Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>, int, int)>();
+final _objc_msgSend_1gcq84o = objc.msgSendPointer
+    .cast<ffi.NativeFunction<ffi.Int32 Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>)>>()
+    .asFunction<int Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>)>();
 final _objc_msgSend_83sg9o = objc.msgSendPointer
     .cast<
       ffi.NativeFunction<
@@ -650,18 +870,24 @@ final _objc_msgSend_83sg9o = objc.msgSendPointer
         ffi.Pointer<objc.ObjCBlockImpl>,
       )
     >();
-final _objc_msgSend_fd28sq = objc.msgSendPointer
+final _objc_msgSend_vhb0ih = objc.msgSendPointer
     .cast<
       ffi.NativeFunction<
-        ffi.Int32 Function(
+        ffi.Void Function(
           ffi.Pointer<objc.ObjCObjectImpl>,
           ffi.Pointer<objc.ObjCSelector>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Int32,
+          ffi.Pointer<objc.ObjCBlockImpl>,
         )
       >
     >()
     .asFunction<
-      int Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>, ffi.Pointer<objc.ObjCObjectImpl>)
+      void Function(
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCSelector>,
+        int,
+        ffi.Pointer<objc.ObjCBlockImpl>,
+      )
     >();
 final _objc_msgSend_zo3bvx = objc.msgSendPointer
     .cast<
@@ -677,9 +903,11 @@ late final _sel_arg1 = objc.registerName("arg1");
 late final _sel_close_ = objc.registerName("close:");
 late final _sel_init = objc.registerName("init");
 late final _sel_isKindOfClass_ = objc.registerName("isKindOfClass:");
+late final _sel_links_page_completion_ = objc.registerName("links:page:completion:");
 late final _sel_new = objc.registerName("new");
-late final _sel_openBytes_ = objc.registerName("openBytes:");
-late final _sel_openFile_ = objc.registerName("openFile:");
+late final _sel_openBytes_password_completion_ = objc.registerName("openBytes:password:completion:");
+late final _sel_openFile_password_completion_ = objc.registerName("openFile:password:completion:");
+late final _sel_outline_completion_ = objc.registerName("outline:completion:");
 late final _sel_pageCount_ = objc.registerName("pageCount:");
 late final _sel_pageHeight_page_ = objc.registerName("pageHeight:page:");
 late final _sel_pageWidth_page_ = objc.registerName("pageWidth:page:");

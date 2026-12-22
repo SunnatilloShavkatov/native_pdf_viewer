@@ -1,6 +1,6 @@
-# pdf_viewer
+# native_pdf_viewer
 
-A Flutter PDF viewer with native rendering, page text selection, copy, and highlights.
+A Flutter PDF viewer with native rendering, navigation, zoom, text search, text selection, copy, and highlights.
 
 - **Android:** pages rendered with `PdfRenderer`, text extracted with PDFBox (`com.tom-roush:pdfbox-android`), bridged via JNI (`jni`).
 - **iOS:** pages rendered and text extracted with PDFKit, bridged via FFI (`objective_c`).
@@ -9,8 +9,12 @@ A Flutter PDF viewer with native rendering, page text selection, copy, and highl
 ## Features
 
 - Open PDFs from a file path, bytes, a Flutter asset, or a URL.
-- Long-press text selection with page-level text layers.
-- Copy the selected text.
+- Open password-protected PDFs.
+- Scroll continuously or page by page, vertically or horizontally.
+- Go to a page or bookmark, zoom from code, and drag the page indicator to move fast.
+- Search the whole document, with match case and whole word options.
+- Read the outline (table of contents) and follow links.
+- Select text with a double tap or a long press, and copy it.
 - Create highlights, select them, and delete them.
 - Cache extracted text and highlights between app launches (optional).
 
@@ -18,15 +22,15 @@ A Flutter PDF viewer with native rendering, page text selection, copy, and highl
 
 | Platform | Minimum              |
 |----------|----------------------|
-| Flutter  | 3.50.0               |
-| Dart     | 3.14.0               |
+| Flutter  | 3.47.0               |
+| Dart     | 3.13.0               |
 | Android  | API 24 (Android 7.0) |
 | iOS      | 15.0                 |
 
 ## Installation
 
 ```bash
-flutter pub add pdf_viewer
+flutter pub add native_pdf_viewer
 ```
 
 ## Usage
@@ -35,7 +39,7 @@ flutter pub add pdf_viewer
 
 ```dart
 import 'package:flutter/material.dart';
-import 'package:pdf_viewer/pdf_viewer.dart';
+import 'package:native_pdf_viewer/native_pdf_viewer.dart';
 
 class ReaderPage extends StatefulWidget {
   const ReaderPage({super.key});
@@ -90,6 +94,72 @@ final doc = await PdfDocument.openUrl(Uri.parse('https://example.com/a.pdf'));
 
 Always call `document.dispose()` when you are done with it.
 
+`openUrl` stops after `timeout` (30 seconds) or `maxBytes` (200 MB); both can be changed.
+
+### Password-protected PDFs
+
+Every `open` method takes a `password`. Without the right one it throws `PdfPasswordException`:
+
+```dart
+try {
+  doc = await PdfDocument.openFile(path, password: password);
+} on PdfPasswordException catch (e) {
+  // Ask the user again. e.isWrongPassword is false when no password was given.
+}
+```
+
+A document opened with a password is never written to the cache, so its text and highlights are not kept on disk.
+
+### Navigate and zoom
+
+Pages are zero-based. The controller works once a `PdfView` uses it (`controller.isAttached`).
+
+```dart
+controller.jumpToPage(4);
+controller.jumpToPage(4, animate: true);
+controller.nextPage(); // false on the last page
+controller.previousPage();
+controller.setZoom(2); // 1 fits the page to the view
+
+controller.currentPage;
+controller.pageCount;
+controller.zoom;
+```
+
+The controller notifies its listeners when these values change.
+
+### Search
+
+```dart
+await controller.searcher.search('invoice', caseSensitive: false, wholeWord: false);
+controller.searcher.next();
+controller.searcher.previous();
+controller.searcher.clear();
+```
+
+`searcher` is a `ChangeNotifier`: listen to it to show `currentIndex`, `matchCount` and `isSearching`. A search stops at 10,000 matches (`isTruncated`). The different apostrophes of Uzbek text (`o‘`, `o'`) match each other.
+
+### Outline and links
+
+```dart
+final List<PdfOutlineItem> outline = await document.outline();
+final PdfDestination? target = outline.first.destination;
+if (target != null) controller.goTo(target);
+```
+
+Links inside the document are followed on tap. Web, mail and phone links are only reported, never opened:
+
+```dart
+PdfView(
+  document: document,
+  onLinkTap: (Uri uri) {
+    // The address comes from the PDF: show it and ask before opening it, for example with url_launcher.
+  },
+)
+```
+
+Links with any other scheme, such as `javascript:` or `file:`, are ignored.
+
 ### Copy and highlight
 
 ```dart
@@ -134,14 +204,27 @@ The cache key decides when cached data is reused:
 
 `PdfView` accepts:
 
-| Parameter          | Default     | Purpose                                              |
-|--------------------|-------------|------------------------------------------------------|
-| `document`         | required    | The open `PdfDocument`.                              |
-| `controller`       | internal    | Pass your own to copy or highlight from outside.     |
-| `pageSpacing`      | `12`        | Gap between pages, in logical pixels.                |
-| `highlightColor`   | yellow      | Color used by the toolbar's highlight action.        |
-| `selectionColor`   | blue        | Color of the selection overlay.                      |
-| `backgroundColor`  | light grey  | Background behind the pages.                         |
+| Parameter            | Default         | Purpose                                                                  |
+|----------------------|-----------------|--------------------------------------------------------------------------|
+| `document`           | required        | The open `PdfDocument`.                                                  |
+| `controller`         | internal        | Pass your own to navigate, zoom, search, copy or highlight from outside. |
+| `layoutMode`         | `continuous`    | `PdfLayoutMode.continuous`, or `single` for one page at a time.          |
+| `scrollDirection`    | `Axis.vertical` | Direction in which the pages follow each other.                          |
+| `initialPage`        | `0`             | Zero-based page shown first.                                             |
+| `initialZoom`        | `1`             | Zoom at the start.                                                       |
+| `maxZoom`            | `4`             | Largest zoom. The smallest is 1.                                         |
+| `doubleTapToZoom`    | `false`         | A double tap zooms instead of selecting a word.                          |
+| `showScrollHead`     | `true`          | Draggable page indicator while scrolling.                                |
+| `pageSpacing`        | `12`            | Gap between pages in continuous mode, in logical pixels.                 |
+| `highlightColor`     | yellow          | Color used by the toolbar's highlight action.                            |
+| `selectionColor`     | blue            | Color of the selection overlay.                                          |
+| `searchColor`        | amber           | Color of the search matches.                                             |
+| `currentSearchColor` | deep orange     | Color of the match shown now.                                            |
+| `backgroundColor`    | light grey      | Background behind the pages.                                             |
+| `onPageChanged`      | none            | Called with the zero-based page.                                         |
+| `onZoomChanged`      | none            | Called with the zoom.                                                    |
+| `onSelectionChanged` | none            | Called with the selected text, or null when it is cleared.               |
+| `onLinkTap`          | none            | Called with the address of a tapped web, mail or phone link.             |
 
 ## Error handling
 
@@ -157,7 +240,7 @@ try {
 
 ## Example
 
-The `example/` app opens `assets/sample.pdf` with a Hive-backed cache:
+The `example/` app shows search, bookmarks, links, page modes, zoom, and a protected PDF:
 
 ```bash
 cd example
@@ -168,16 +251,23 @@ flutter run
 
 Native bindings are generated, not hand-written. Regenerate them only when the native API changes:
 
-| Output                                                                                                    | Source                                                 | Command                                                                                                       |
-|-----------------------------------------------------------------------------------------------------------|--------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|
-| `lib/src/bindings/pdf_viewer_darwin.g.dart` and `ios/pdf_viewer/Sources/pdf_viewer_c/pdf_viewer_darwin.m` | `ios/pdf_viewer/Sources/pdf_viewer_c/pdf_viewer_api.h` | `dart run tool/ffigen.dart`                                                                                   |
-| `lib/src/bindings/pdf_viewer_api.g.dart`                                                                  | Compiled Kotlin `PdfViewerApi`                         | `cd example/android && ./gradlew :pdf_viewer:compileDebugKotlin && cd ../..` then `dart run tool/jnigen.dart` |
+| Output                                                                                                                  | Source                                                               | Command                                                                                                              |
+|-------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
+| `lib/src/bindings/pdf_viewer_darwin.g.dart` and `ios/native_pdf_viewer/Sources/native_pdf_viewer_c/pdf_viewer_darwin.m` | `ios/native_pdf_viewer/Sources/native_pdf_viewer_c/pdf_viewer_api.h` | `dart run tool/ffigen.dart`                                                                                          |
+| `lib/src/bindings/pdf_viewer_api.g.dart`                                                                                | Compiled Kotlin `PdfViewerApi`                                       | `cd example/android && ./gradlew :native_pdf_viewer:compileDebugKotlin && cd ../..` then `dart run tool/jnigen.dart` |
 
 Run tests and analysis:
 
 ```bash
 flutter test
 dart analyze
+```
+
+Check the native side on a device or emulator:
+
+```bash
+cd example
+flutter test integration_test/native_test.dart
 ```
 
 See [CLAUDE.md](CLAUDE.md) / [AGENTS.md](AGENTS.md) for contributor and AI-agent guidelines.

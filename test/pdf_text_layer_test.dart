@@ -1,7 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pdf_viewer/pdf_viewer.dart';
+import 'package:native_pdf_viewer/native_pdf_viewer.dart';
 
 const String _json = '''
 [["H",0.10,0.10,0.15,0.14],["i",0.15,0.10,0.18,0.14],[" ",0.18,0.10,0.19,0.14],["P",0.10,0.20,0.15,0.24],["D",0.15,0.20,0.20,0.24],["F",0.20,0.20,0.25,0.24]]

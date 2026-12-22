@@ -1,7 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pdf_viewer/src/widgets/pdf_overlay_painter.dart';
+import 'package:native_pdf_viewer/src/widgets/pdf_overlay_painter.dart';
 
 PdfOverlayPainter _painter(Rect selected) =>
     PdfOverlayPainter(highlights: const [], selection: <Rect>[selected], selectionColor: const Color(0xFF2196F3));

@@ -1,6 +1,6 @@
 // Regenerates lib/src/bindings/pdf_viewer_api.g.dart from the compiled Kotlin facade. Run from the package
 // root after compiling the example for Android:
-//   cd example/android && ./gradlew :pdf_viewer:compileDebugKotlin && cd ../..
+//   cd example/android && ./gradlew :native_pdf_viewer:compileDebugKotlin && cd ../..
 //   dart run tool/jnigen.dart
 import 'dart:io';
 
@@ -8,7 +8,7 @@ import 'package:jnigen/jnigen.dart';
 
 Future<void> main() async {
   final Uri packageRoot = Platform.script.resolve('../');
-  final Uri? classes = _newestClasses(packageRoot.resolve('example/build/pdf_viewer/'));
+  final Uri? classes = _newestClasses(packageRoot.resolve('example/build/native_pdf_viewer/'));
   if (classes == null) {
     stderr.writeln('No compiled PdfViewerApi under example/build; compile the example for Android first.');
     exit(1);
@@ -18,9 +18,10 @@ Future<void> main() async {
     input: Input(
       classPath: <Uri>[classes],
       classes: <String>[
-        'uz.plugin.pdf_viewer.PdfViewerApi',
-        'uz.plugin.pdf_viewer.PdfRenderCallback',
-        'uz.plugin.pdf_viewer.PdfTextCallback',
+        'uz.plugin.native_pdf_viewer.PdfViewerApi',
+        'uz.plugin.native_pdf_viewer.PdfOpenCallback',
+        'uz.plugin.native_pdf_viewer.PdfRenderCallback',
+        'uz.plugin.native_pdf_viewer.PdfTextCallback',
       ],
       backend: SummarizerBackend.asm,
     ),
@@ -36,7 +37,7 @@ Future<void> main() async {
 // AGP's built-in Kotlin and the kotlin-android plugin write classes to different directories. The freshest
 // facade class wins, so a switch between them does not leave stale bindings behind.
 Uri? _newestClasses(Uri pluginBuild) {
-  const String facade = 'uz/plugin/pdf_viewer/PdfViewerApi.class';
+  const String facade = 'uz/plugin/native_pdf_viewer/PdfViewerApi.class';
   Uri? newest;
   DateTime? newestModified;
   for (final String dir in <String>[

@@ -1,4 +1,4 @@
-import 'package:pdf_viewer/src/highlight/pdf_highlight.dart';
+import 'package:native_pdf_viewer/src/highlight/pdf_highlight.dart';
 
 /// Persistent cache for text layers and highlights, keyed by a document key.
 /// Rendered page images are never stored here; they are cheap to render and large to keep.

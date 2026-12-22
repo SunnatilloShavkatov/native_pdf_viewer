@@ -1,1 +1,1 @@
-rootProject.name = "pdf_viewer"
+rootProject.name = "native_pdf_viewer"

@@ -1,7 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pdf_viewer/pdf_viewer.dart';
+import 'package:native_pdf_viewer/native_pdf_viewer.dart';
 
 PdfTextLayer _layer(String text) => PdfTextLayer(<PdfChar>[
   for (int i = 0; i < text.length; i++) PdfChar(text[i], Rect.fromLTWH(i * 0.02, 0.1, 0.02, 0.02)),
