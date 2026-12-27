@@ -1,3 +1,15 @@
+## 0.2.0
+
+* Read like a book: `PdfLayoutMode.spread` shows two pages side by side in a wide view and one in a tall view.
+* `cropMargins` hides the empty margins of the pages, so the text is larger.
+* `pageTheme` recolors the pages: `PdfPageTheme.sepia`, `night`, or `black` for OLED screens.
+* Bookmark pages with `PdfDocument.toggleBookmark`, `isBookmarked` and `bookmarkedPages`. `HivePdfCache` keeps them between launches; other caches can implement `PdfBookmarkCache`.
+* `PdfViewController.currentPages` lists both pages of a spread.
+* Fast calls of `nextPage` and `previousPage` all count, also while a page turn is running.
+* A new layout mode or a turned device keeps the place on the page, not only the page.
+* The image of a page is loaded before its text and links.
+* `PdfLayoutMode` has a new value, so a `switch` over it without a default case needs one more branch.
+
 ## 0.1.1
 
 * Add an agent skill (`skills/`) so AI coding agents use the package correctly; install it with `dart run skills@ get`.

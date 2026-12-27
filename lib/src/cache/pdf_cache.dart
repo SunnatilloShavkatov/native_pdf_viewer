@@ -12,6 +12,15 @@ abstract interface class PdfCache {
   Future<void> writeHighlights(String documentKey, List<PdfHighlight> highlights);
 }
 
+/// A [PdfCache] that also keeps bookmarked pages. Separate, so that a cache written before bookmarks existed still
+/// works; with such a cache bookmarks last until the document is closed.
+abstract interface class PdfBookmarkCache implements PdfCache {
+  /// Zero-based pages.
+  Future<List<int>> readBookmarks(String documentKey);
+
+  Future<void> writeBookmarks(String documentKey, List<int> pages);
+}
+
 /// Cache that stores nothing. The default when the app does not configure one.
 class NoPdfCache implements PdfCache {
   const new();

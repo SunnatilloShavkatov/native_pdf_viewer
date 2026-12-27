@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/rendering.dart';
@@ -11,6 +12,7 @@ class PdfContinuousPages extends PdfPages {
   const new({
     super.key,
     required super.document,
+    required super.pageSize,
     required super.viewport,
     required super.axis,
     required super.spacing,
@@ -19,6 +21,7 @@ class PdfContinuousPages extends PdfPages {
     required super.scrollEnabled,
     required super.pageBuilder,
     required super.onMoved,
+    super.initialAnchor,
   });
 
   @override
@@ -27,12 +30,15 @@ class PdfContinuousPages extends PdfPages {
 
 class _PdfContinuousPagesState extends PdfPagesState<PdfContinuousPages> {
   late PdfPageLayout _layout = _createLayout(widget.initialZoom);
-  late final ScrollController _main = ScrollController(initialScrollOffset: _targetOf(widget.initialPage));
-  final ScrollController _cross = ScrollController();
+  late final ScrollController _main = ScrollController(initialScrollOffset: _initialOffset());
+  late final ScrollController _cross = ScrollController(initialScrollOffset: _initialCross());
 
   /// Page shown on request and the offset it was shown at. Short pages near the end cannot reach the top of the view,
   /// so until the user scrolls the requested page counts as the current one.
   (int page, double offset)? _revealed;
+
+  /// Same as [_revealed] while the list still moves there.
+  (int page, double offset)? _movingTo;
 
   bool get _isVertical => widget.axis == Axis.vertical;
 
@@ -46,20 +52,61 @@ class _PdfContinuousPagesState extends PdfPagesState<PdfContinuousPages> {
 
   PdfPageLayout _createLayout(double zoom) => PdfPageLayout(
     pageCount: widget.document.pageCount,
-    pageSize: widget.document.pageSize,
+    pageSize: widget.pageSize,
     viewport: widget.viewport,
     axis: widget.axis,
     zoom: zoom,
     spacing: widget.spacing,
   );
 
-  /// Offset that shows the start of [page], with the gap before it.
-  double _targetOf(int page) => _layout.clampOffset(_layout.startOf(page) - widget.spacing);
+  double _mainLength(int page) => _mainOf(_layout.sizeOf(page).bottomRight(Offset.zero));
+
+  double _crossLength(int page) => _crossOf(_layout.sizeOf(page).bottomRight(Offset.zero));
+
+  double get _crossEnd => max(0, _crossExtent - _crossViewport);
+
+  /// Starts at the anchor, or shows the start of the first page with the gap before it.
+  double _initialOffset() {
+    final PdfAnchor anchor = widget.initialAnchor ?? (page: widget.initialPage, point: Offset.zero);
+    return _layout.clampOffset(
+      _layout.startOf(anchor.page) + _mainOf(anchor.point) * _mainLength(anchor.page) - widget.spacing,
+    );
+  }
+
+  double _initialCross() {
+    final PdfAnchor? anchor = widget.initialAnchor;
+    if (anchor == null) {
+      return 0;
+    }
+    final double length = _crossLength(anchor.page);
+    return ((_crossExtent - length) / 2 + _crossOf(anchor.point) * length).clamp(0, _crossEnd);
+  }
+
+  @override
+  ({int page, PdfAnchor anchor}) get position {
+    final double offset = _movingTo?.$2 ?? _main.offset;
+    final (int page, double offset)? revealed = _revealed;
+    final int page = _layout.pageAt(offset + widget.spacing);
+    final double main = ((offset + widget.spacing - _layout.startOf(page)) / _mainLength(page)).clamp(0, 1);
+    final double length = _crossLength(page);
+    final double cross = ((_cross.offset - (_crossExtent - length) / 2) / length).clamp(0, 1);
+    return (
+      page: revealed != null && (revealed.$2 - offset).abs() < 1 ? revealed.$1 : _layout.currentPageAt(offset),
+      anchor: (page: page, point: _isVertical ? Offset(cross, main) : Offset(main, cross)),
+    );
+  }
+
+  @override
+  bool get isScrolling =>
+      _main.hasClients && (_main.position.isScrollingNotifier.value || _cross.position.isScrollingNotifier.value);
+
+  @override
+  bool turn(int page, int delta, {required bool animate}) => super.turn(_movingTo?.$1 ?? page, delta, animate: animate);
 
   @override
   void initState() {
     super.initState();
-    _revealed = (widget.initialPage, _targetOf(widget.initialPage));
+    _revealed = (widget.initialPage, _initialOffset());
     _reportAfterFrame();
   }
 
@@ -134,12 +181,20 @@ class _PdfContinuousPagesState extends PdfPagesState<PdfContinuousPages> {
     final double offset = _layout.clampOffset(
       _layout.startOf(page) + (main ?? 0) * pageMain - alignment * viewMain - gap,
     );
-    _revealed = (page, offset);
-    movePdfScroll(_main, offset, animate: animate);
+    final (int, double) target = (page, offset);
+    _revealed = target;
+    _movingTo = animate ? target : null;
+    unawaited(
+      movePdfScroll(_main, offset, animate: animate).whenComplete(() {
+        if (_movingTo == target) {
+          _movingTo = null;
+        }
+      }),
+    );
     if (cross != null) {
       final double inset = (_crossExtent - pageCross) / 2;
-      final double target = inset + cross * pageCross - alignment * _crossViewport;
-      movePdfScroll(_cross, target.clamp(0, _crossExtent - _crossViewport), animate: animate);
+      final double at = inset + cross * pageCross - alignment * _crossViewport;
+      unawaited(movePdfScroll(_cross, at.clamp(0, _crossEnd), animate: animate));
     }
     _report();
   }

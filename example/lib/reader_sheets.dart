@@ -35,21 +35,28 @@ class Chapter {
   }
 }
 
-/// Table of contents. Pops with the place to go to.
+/// Bookmarked pages and the table of contents. Pops with the place to go to.
 class ContentsSheet extends StatelessWidget {
-  const new({super.key, required this.chapters, required this.current});
+  const new({super.key, required this.chapters, required this.bookmarks, required this.current});
 
   final List<Chapter> chapters;
+
+  /// Zero-based pages.
+  final List<int> bookmarks;
   final Chapter? current;
 
-  static Future<PdfDestination?> show(BuildContext context, {required List<Chapter> chapters, Chapter? current}) =>
-      showModalBottomSheet<PdfDestination>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        showDragHandle: true,
-        builder: (BuildContext context) => ContentsSheet(chapters: chapters, current: current),
-      );
+  static Future<PdfDestination?> show(
+    BuildContext context, {
+    required List<Chapter> chapters,
+    required List<int> bookmarks,
+    Chapter? current,
+  }) => showModalBottomSheet<PdfDestination>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (BuildContext context) => ContentsSheet(chapters: chapters, bookmarks: bookmarks, current: current),
+  );
 
   @override
   Widget build(BuildContext context) => DraggableScrollableSheet(
@@ -57,9 +64,12 @@ class ContentsSheet extends StatelessWidget {
     initialChildSize: 0.6,
     builder: (BuildContext context, ScrollController scroll) => ListView.builder(
       controller: scroll,
-      itemCount: chapters.length,
+      itemCount: bookmarks.length + chapters.length,
       itemBuilder: (BuildContext context, int index) {
-        final Chapter chapter = chapters[index];
+        if (index < bookmarks.length) {
+          return _bookmark(context, bookmarks[index]);
+        }
+        final Chapter chapter = chapters[index - bookmarks.length];
         final PdfDestination? destination = chapter.destination;
         return ListTile(
           contentPadding: EdgeInsets.only(left: 24 + chapter.depth * 16, right: 24),
@@ -71,6 +81,13 @@ class ContentsSheet extends StatelessWidget {
         );
       },
     ),
+  );
+
+  Widget _bookmark(BuildContext context, int page) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+    leading: const Icon(Icons.bookmark),
+    title: Text('Page ${page + 1}'),
+    onTap: () => Navigator.pop(context, PdfDestination(page: page)),
   );
 }
 
@@ -107,7 +124,7 @@ class DisplaySheet extends StatelessWidget {
                   showSelectedIcon: false,
                   segments: <ButtonSegment<ReaderTheme>>[
                     for (final ReaderTheme theme in ReaderTheme.values)
-                      ButtonSegment<ReaderTheme>(value: theme, icon: Icon(theme.icon), label: Text(theme.label)),
+                      ButtonSegment<ReaderTheme>(value: theme, label: Text(theme.label)),
                   ],
                   selected: <ReaderTheme>{store.theme},
                   onSelectionChanged: (Set<ReaderTheme> selected) => store.theme = selected.single,
@@ -117,7 +134,7 @@ class DisplaySheet extends StatelessWidget {
                   showSelectedIcon: false,
                   segments: const <ButtonSegment<PdfLayoutMode>>[
                     ButtonSegment<PdfLayoutMode>(
-                      value: PdfLayoutMode.single,
+                      value: PdfLayoutMode.spread,
                       icon: Icon(Icons.auto_stories_outlined),
                       label: Text('Pages'),
                     ),
@@ -129,6 +146,14 @@ class DisplaySheet extends StatelessWidget {
                   ],
                   selected: <PdfLayoutMode>{store.layout},
                   onSelectionChanged: (Set<PdfLayoutMode> selected) => store.layout = selected.single,
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Hide margins'),
+                  subtitle: const Text('Larger text'),
+                  value: store.cropMargins,
+                  onChanged: (bool value) => store.cropMargins = value,
                 ),
               ],
             ),

@@ -1,39 +1,21 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:native_pdf_viewer/native_pdf_viewer.dart';
 
-/// Colors of the reader. The PDF is always rendered on white paper; [filter] recolors it on screen.
+/// Colors of the reader: the pages and the bars around them.
 enum ReaderTheme {
-  light('Light', Icons.light_mode_outlined, Brightness.light, <double>[
-    1, 0, 0, 0, 0, //
-    0, 1, 0, 0, 0, //
-    0, 0, 1, 0, 0, //
-    0, 0, 0, 1, 0, //
-  ]),
+  light('Light', Brightness.light, PdfPageTheme.light, Color(0xFFE0E0E0)),
+  sepia('Sepia', Brightness.light, PdfPageTheme.sepia, Color(0xFFD7CCB8)),
+  night('Night', Brightness.dark, PdfPageTheme.night, Color(0xFF2A2A2A)),
+  black('Black', Brightness.dark, PdfPageTheme.black, Color(0xFF000000));
 
-  /// Warm paper: every color is multiplied by the paper color.
-  sepia('Sepia', Icons.local_cafe_outlined, Brightness.light, <double>[
-    0.96, 0, 0, 0, 0, //
-    0, 0.91, 0, 0, 0, //
-    0, 0, 0.82, 0, 0, //
-    0, 0, 0, 1, 0, //
-  ]),
-
-  /// Flips the lightness and keeps the hue, so highlights stay recognizable. White on black is softened: the paper
-  /// becomes a dark grey and the text a light grey.
-  night('Night', Icons.dark_mode_outlined, Brightness.dark, <double>[
-    0.4483, -1.1157, -0.1126, 0, 216.75, //
-    -0.3317, -0.3357, -0.1126, 0, 216.75, //
-    -0.3317, -1.1157, 0.6674, 0, 216.75, //
-    0, 0, 0, 1, 0, //
-  ]);
-
-  new(this.label, this.icon, this.brightness, this._matrix);
+  new(this.label, this.brightness, this.pageTheme, this.margin);
 
   final String label;
-  final IconData icon;
   final Brightness brightness;
-  final List<double> _matrix;
+  final PdfPageTheme pageTheme;
 
-  ColorFilter get filter => ColorFilter.matrix(_matrix);
+  /// Fills the safe area around the viewer. Same as the viewer's background after [pageTheme] recolors it.
+  final Color margin;
 
   /// Theme of the bars and sheets around the page.
   ThemeData get themeData => brightness == Brightness.dark ? _dark : _light;

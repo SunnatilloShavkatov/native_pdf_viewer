@@ -43,7 +43,8 @@ class ReadingStore extends ChangeNotifier {
   final File _file;
   final Map<String, BookProgress> _books = <String, BookProgress>{};
   ReaderTheme _theme = ReaderTheme.light;
-  PdfLayoutMode _layout = PdfLayoutMode.single;
+  PdfLayoutMode _layout = PdfLayoutMode.spread;
+  bool _cropMargins = false;
   Timer? _saveTimer;
   bool _isDirty = false;
 
@@ -61,6 +62,16 @@ class ReadingStore extends ChangeNotifier {
   set layout(PdfLayoutMode value) {
     if (value != _layout) {
       _layout = value;
+      _changed();
+    }
+  }
+
+  /// Hides the margins of the pages, so the text is larger.
+  bool get cropMargins => _cropMargins;
+
+  set cropMargins(bool value) {
+    if (value != _cropMargins) {
+      _cropMargins = value;
       _changed();
     }
   }
@@ -100,6 +111,7 @@ class ReadingStore extends ChangeNotifier {
   Map<String, Object?> _toJson() => <String, Object?>{
     'theme': _theme.name,
     'layout': _layout.name,
+    'cropMargins': _cropMargins,
     'books': <String, Object?>{
       for (final MapEntry<String, BookProgress> book in _books.entries)
         book.key: <String, Object?>{'page': book.value.page, 'pageCount': book.value.pageCount},
@@ -112,7 +124,9 @@ class ReadingStore extends ChangeNotifier {
       return;
     }
     _theme = ReaderTheme.values.asNameMap()[json['theme']] ?? _theme;
-    _layout = PdfLayoutMode.values.asNameMap()[json['layout']] ?? _layout;
+    // The reader offers only a book and a scroll.
+    _layout = json['layout'] == PdfLayoutMode.continuous.name ? PdfLayoutMode.continuous : _layout;
+    _cropMargins = json['cropMargins'] == true;
     final Object? books = json['books'];
     if (books is! Map<String, Object?>) {
       return;

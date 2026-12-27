@@ -2,9 +2,12 @@ import 'dart:math';
 
 import 'package:flutter/painting.dart';
 
-/// Size at which a page of [page] points fits into [viewport]. Letter size stands in for a page without a size.
+/// Letter size stands in for a page without a size.
+Size pageSizeOrDefault(Size page) => page.isEmpty ? const Size(612, 792) : page;
+
+/// Size at which a page of [page] points fits into [viewport].
 Size fitPage(Size page, Size viewport) {
-  final Size size = page.isEmpty ? const Size(612, 792) : page;
+  final Size size = pageSizeOrDefault(page);
   return size * min(viewport.width / size.width, viewport.height / size.height);
 }
 

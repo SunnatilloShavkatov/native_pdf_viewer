@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+// This test covers apps that still use the deprecated SDK library.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart' as sdk;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

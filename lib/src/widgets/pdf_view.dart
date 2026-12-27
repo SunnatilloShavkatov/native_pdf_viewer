@@ -1,10 +1,17 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:native_pdf_viewer/src/navigation/pdf_destination.dart';
 import 'package:native_pdf_viewer/src/navigation/pdf_link.dart';
 import 'package:native_pdf_viewer/src/pdf_document.dart';
 import 'package:native_pdf_viewer/src/pdf_view_controller.dart';
+import 'package:native_pdf_viewer/src/util/pdf_crop.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_continuous_pages.dart';
+import 'package:native_pdf_viewer/src/widgets/pdf_cropped_page.dart';
+import 'package:native_pdf_viewer/src/widgets/pdf_page_layout.dart';
+import 'package:native_pdf_viewer/src/widgets/pdf_page_theme.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_page_view.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_pages.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_scroll_head.dart';
@@ -20,6 +27,10 @@ enum PdfLayoutMode {
 
   /// One page at a time, turned with a swipe.
   single,
+
+  /// Like an open book: two pages side by side when the view is wider than tall, otherwise the same as [single].
+  /// The first page stands alone.
+  spread,
 }
 
 /// Shows a [PdfDocument]. Text behaves like SelectableText: double tap or long press selects a word,
@@ -35,6 +46,8 @@ class PdfView extends StatefulWidget {
     required this.document,
     this.controller,
     this.layoutMode = PdfLayoutMode.continuous,
+    this.pageTheme = PdfPageTheme.light,
+    this.cropMargins = false,
     this.scrollDirection = Axis.vertical,
     this.initialPage = 0,
     this.initialZoom = pdfMinZoom,
@@ -59,6 +72,12 @@ class PdfView extends StatefulWidget {
   /// Optional. Pass one to navigate, zoom, search, or use the selection from outside the widget.
   final PdfViewController? controller;
   final PdfLayoutMode layoutMode;
+
+  /// Recolors the pages, everything drawn on them and [backgroundColor]. Toolbars follow the app's theme instead.
+  final PdfPageTheme pageTheme;
+
+  /// Hides the empty margins of the pages, so the text is larger. A page with something in its margins shows them.
+  final bool cropMargins;
   final Axis scrollDirection;
 
   /// Zero-based page and zoom shown first. Later changes have an effect only together with a new [document].
@@ -120,6 +139,18 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
   double _renderZoom = pdfMinZoom;
   String? _selectedText;
 
+  /// Part of the pages to show. The whole page until the margins are known.
+  Rect _crop = pdfFullPage;
+
+  /// Waits until the pages stand still: they are replaced to crop them, which would stop a swipe.
+  bool _isCropWaiting = false;
+
+  /// Where the next arrangement starts, with a point of the whole page. Null for the start of [_page].
+  ({int page, PdfAnchor anchor})? _start;
+
+  /// True while two pages are side by side.
+  bool _isSpread = false;
+
   final Map<int, Offset> _pointers = <int, Offset>{};
   bool _isPinching = false;
   double _pinchStartDistance = 0;
@@ -140,6 +171,7 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
       });
     _showDocument();
     _attach();
+    unawaited(_updateCrop());
   }
 
   @override
@@ -152,8 +184,17 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
     if (documentChanged ||
         oldWidget.layoutMode != widget.layoutMode ||
         oldWidget.scrollDirection != widget.scrollDirection) {
-      // A new arrangement starts from the current page and zoom.
-      _pagesKey = GlobalKey<PdfPagesState<PdfPages>>();
+      if (documentChanged) {
+        _pagesKey = GlobalKey<PdfPagesState<PdfPages>>();
+      } else {
+        _rearrange();
+      }
+    }
+    if (documentChanged || oldWidget.cropMargins != widget.cropMargins) {
+      if (documentChanged) {
+        _crop = pdfFullPage;
+      }
+      unawaited(_updateCrop());
     }
     if (oldWidget.controller != widget.controller) {
       _detach(oldWidget.controller ?? _ownController);
@@ -180,8 +221,69 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
     _zoomAnimation.stop();
     final int pageCount = widget.document.pageCount;
     _page = pageCount == 0 ? 0 : widget.initialPage.clamp(0, pageCount - 1);
+    _start = null;
     _zoom = _clampZoom(widget.initialZoom);
     _renderZoom = renderZoomFor(_zoom);
+  }
+
+  /// A new arrangement starts where the old one is, with its zoom. Call it before a change to the page sizes.
+  void _rearrange() {
+    // Without a state the last arrangement was never shown, so its start still counts.
+    if (_pagesKey.currentState case final PdfPagesState<PdfPages> pages when widget.document.pageCount > 0) {
+      final (:int page, :PdfAnchor anchor) = pages.position;
+      _start = (page: page, anchor: (page: anchor.page, point: _inWholePage(anchor.page, anchor.point)));
+    }
+    _pagesKey = GlobalKey<PdfPagesState<PdfPages>>();
+  }
+
+  Future<void> _updateCrop() async {
+    final PdfDocument document = widget.document;
+    final Rect crop = widget.cropMargins ? await document.marginCrop() : pdfFullPage;
+    // Without cropping this runs at once, inside didUpdateWidget, where a build follows anyway.
+    if (!mounted || document != widget.document || crop == _crop || (crop != pdfFullPage && !widget.cropMargins)) {
+      return;
+    }
+    _isCropWaiting = _pointers.isNotEmpty || (_pagesKey.currentState?.isScrolling ?? false);
+    if (_isCropWaiting) {
+      return;
+    }
+    setState(() {
+      _rearrange();
+      _crop = crop;
+    });
+  }
+
+  /// Size of the shown part of [page], in PDF points.
+  Size _pageSize(int page) {
+    final Size size = pageSizeOrDefault(widget.document.pageSize(page));
+    return Size(size.width * _crop.width, size.height * _crop.height);
+  }
+
+  /// Place of the whole [page] around its shown part, which has the size [slot].
+  Rect _wholePage(int page, Size slot) => placePage(
+    page: pageSizeOrDefault(widget.document.pageSize(page)),
+    slot: slot,
+    shown: widget.document.shownPartOf(page, _crop),
+  );
+
+  /// Opposite of [_inShownPart].
+  Offset _inWholePage(int page, Offset point) {
+    final Size slot = _pageSize(page);
+    final Rect whole = _wholePage(page, slot);
+    return Offset(
+      (point.dx * slot.width - whole.left) / whole.width,
+      (point.dy * slot.height - whole.top) / whole.height,
+    );
+  }
+
+  /// Moves a point of the whole [page] (0..1) to the part of it that is shown. Outside of 0..1 in a hidden margin.
+  Offset _inShownPart(int page, Offset point) {
+    final Size slot = _pageSize(page);
+    final Rect whole = _wholePage(page, slot);
+    return Offset(
+      (whole.left + point.dx * whole.width) / slot.width,
+      (whole.top + point.dy * whole.height) / slot.height,
+    );
   }
 
   void _attach() {
@@ -248,15 +350,42 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
 
   @override
   void reveal(int page, {double? x, double y = 0, double alignment = 0, bool animate = false}) {
-    void show() => _pagesKey.currentState?.reveal(page, x: x, y: y, alignment: alignment, animate: animate);
+    void show() {
+      final Offset point = _inShownPart(page, Offset(x ?? 0, y));
+      _pagesKey.currentState?.reveal(
+        page,
+        x: x == null ? null : point.dx.clamp(0, 1),
+        y: point.dy.clamp(0, 1),
+        alignment: alignment,
+        animate: animate,
+      );
+    }
 
     if (_pagesKey.currentState != null) {
       show();
     } else {
-      // Asked before the first layout.
+      // Asked before the first layout, or while the view is collapsed.
+      _start = (page: page, anchor: (page: page, point: Offset(x ?? 0, y)));
       WidgetsBinding.instance.addPostFrameCallback((_) => show());
     }
   }
+
+  @override
+  bool turn(int delta, {required bool animate}) {
+    if (_pagesKey.currentState case final PdfPagesState<PdfPages> pages) {
+      return pages.turn(_page, delta, animate: animate);
+    }
+    // Asked before the first layout.
+    final int target = (_start?.page ?? _page) + delta;
+    if (target < 0 || target >= widget.document.pageCount) {
+      return false;
+    }
+    reveal(target);
+    return true;
+  }
+
+  @override
+  List<int> pagesWith(int page) => _pagesKey.currentState?.pagesWith(page) ?? <int>[page];
 
   void _onDoubleTapZoom(Offset globalPosition) {
     final RenderBox? box = _viewKey.currentContext?.findRenderObject() as RenderBox?;
@@ -319,6 +448,21 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
       _isPinching = false;
       _settleZoom();
     }
+    _cropIfWaiting();
+  }
+
+  void _cropIfWaiting() {
+    if (_isCropWaiting && _pointers.isEmpty) {
+      unawaited(_updateCrop());
+    }
+  }
+
+  bool _onScrollEnd(ScrollEndNotification _) {
+    if (_isCropWaiting) {
+      // The scroll position still counts as moving here, and the view may be in layout.
+      scheduleMicrotask(_cropIfWaiting);
+    }
+    return false;
   }
 
   /// Distance between the two tracked pointers. Only valid while exactly two are down.
@@ -333,40 +477,79 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
     return (points[0] + points[1]) / 2;
   }
 
-  Widget _buildPage(BuildContext context, int page, Size size, double zoom) => PdfPageView(
-    key: ValueKey<int>(page),
-    document: widget.document,
-    controller: _controller,
-    page: page,
-    size: size,
-    pixelWidth: pixelWidthFor(size * (_renderZoom / zoom), MediaQuery.devicePixelRatioOf(context)),
-    selectionColor: widget.selectionColor,
-    searchColor: widget.searchColor,
-    currentSearchColor: widget.currentSearchColor,
-    onLinkTap: _onLinkTap,
-    onDoubleTapZoom: widget.doubleTapToZoom ? _onDoubleTapZoom : null,
-  );
+  Widget _buildPage(BuildContext context, int page, Size size, double zoom) => _crop == pdfFullPage
+      ? _buildWholePage(context, page, size, zoom)
+      : PdfCroppedPage(
+          key: ValueKey<int>(page),
+          document: widget.document,
+          page: page,
+          size: size,
+          crop: _crop,
+          builder: (Size whole, ValueChanged<Uint8List> onImage) =>
+              _buildWholePage(context, page, whole, zoom, onImage: onImage),
+        );
 
-  Widget _pages(BuildContext context, BoxConstraints constraints) => switch (widget.layoutMode) {
+  Widget _buildWholePage(BuildContext context, int page, Size size, double zoom, {ValueChanged<Uint8List>? onImage}) =>
+      PdfPageView(
+        key: ValueKey<int>(page),
+        document: widget.document,
+        controller: _controller,
+        page: page,
+        size: size,
+        pixelWidth: pixelWidthFor(size * (_renderZoom / zoom), MediaQuery.devicePixelRatioOf(context)),
+        selectionColor: widget.selectionColor,
+        searchColor: widget.searchColor,
+        currentSearchColor: widget.currentSearchColor,
+        onLinkTap: _onLinkTap,
+        onDoubleTapZoom: widget.doubleTapToZoom ? _onDoubleTapZoom : null,
+        onImage: onImage,
+      );
+
+  Widget _pages(BuildContext context, BoxConstraints constraints) {
+    if (constraints.biggest.isEmpty) {
+      // Pages cannot be laid out in a collapsed view. They come back at the same place.
+      _rearrange();
+      return const SizedBox.expand();
+    }
+    final bool isSpread = widget.layoutMode == PdfLayoutMode.spread && constraints.maxWidth > constraints.maxHeight;
+    if (isSpread != _isSpread) {
+      // The device was turned.
+      _isSpread = isSpread;
+      _rearrange();
+    }
+    return _arrangement(constraints);
+  }
+
+  PdfAnchor? get _startAnchor => switch (_start?.anchor) {
+    (:final int page, :final Offset point) => (page: page, point: _inShownPart(page, point)),
+    null => null,
+  };
+
+  Widget _arrangement(BoxConstraints constraints) => switch (widget.layoutMode) {
     PdfLayoutMode.continuous => PdfContinuousPages(
       key: _pagesKey,
       document: widget.document,
+      pageSize: _pageSize,
       viewport: constraints.biggest,
       axis: widget.scrollDirection,
       spacing: widget.pageSpacing,
-      initialPage: _page,
+      initialPage: _start?.page ?? _page,
+      initialAnchor: _startAnchor,
       initialZoom: _zoom,
       scrollEnabled: !_isPinching,
       pageBuilder: _buildPage,
       onMoved: _onMoved,
     ),
-    PdfLayoutMode.single => PdfSinglePages(
+    PdfLayoutMode.single || PdfLayoutMode.spread => PdfSinglePages(
       key: _pagesKey,
+      isSpread: _isSpread,
       document: widget.document,
+      pageSize: _pageSize,
       viewport: constraints.biggest,
       axis: widget.scrollDirection,
       spacing: widget.pageSpacing,
-      initialPage: _page,
+      initialPage: _start?.page ?? _page,
+      initialAnchor: _startAnchor,
       initialZoom: _zoom,
       scrollEnabled: !_isPinching,
       pageBuilder: _buildPage,
@@ -406,38 +589,45 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
   @override
   Widget build(BuildContext context) {
     final PdfViewController controller = _controller;
-    return ColoredBox(
-      color: widget.backgroundColor,
-      child: Stack(
-        children: <Widget>[
-          // Page geometry is physical, so it does not mirror in a right-to-left app.
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: Listener(
-              key: _viewKey,
-              // Observes pointers without entering the gesture arena, so page gestures keep working.
-              onPointerDown: _onPointerDown,
-              onPointerMove: _onPointerMove,
-              onPointerUp: _onPointerEnd,
-              onPointerCancel: _onPointerEnd,
-              child: LayoutBuilder(builder: _pages),
-            ),
+    final ColorFilter? filter = widget.pageTheme.colorFilter;
+    final Widget book = ColoredBox(
+      color: widget.pageTheme.backgroundFor(widget.backgroundColor),
+      // Page geometry is physical, so it does not mirror in a right-to-left app.
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Listener(
+          // A global key, so the pages keep their state when the filter is added or removed.
+          key: _viewKey,
+          // Observes pointers without entering the gesture arena, so page gestures keep working.
+          onPointerDown: _onPointerDown,
+          onPointerMove: _onPointerMove,
+          onPointerUp: _onPointerEnd,
+          onPointerCancel: _onPointerEnd,
+          child: NotificationListener<ScrollEndNotification>(
+            onNotification: _onScrollEnd,
+            child: LayoutBuilder(builder: _pages),
           ),
-          if (widget.showScrollHead && widget.document.pageCount > 1)
-            Positioned.fill(
-              child: PdfScrollHead(
-                position: _position,
-                pageCount: widget.document.pageCount,
-                axis: widget.scrollDirection,
-                onDrag: (double progress) => _pagesKey.currentState?.scrollTo(progress),
-              ),
-            ),
-          ListenableBuilder(
-            listenable: controller,
-            builder: (BuildContext context, Widget? child) => _toolbar(controller),
-          ),
-        ],
+        ),
       ),
+    );
+    return Stack(
+      children: <Widget>[
+        // Not positioned: it gives the stack its size when the parent sets only a maximum, like Scaffold.body.
+        if (filter == null) book else ColorFiltered(colorFilter: filter, child: book),
+        if (widget.showScrollHead && widget.document.pageCount > 1)
+          Positioned.fill(
+            child: PdfScrollHead(
+              position: _position,
+              pageCount: widget.document.pageCount,
+              axis: widget.scrollDirection,
+              onDrag: (double progress) => _pagesKey.currentState?.scrollTo(progress),
+            ),
+          ),
+        ListenableBuilder(
+          listenable: controller,
+          builder: (BuildContext context, Widget? child) => _toolbar(controller),
+        ),
+      ],
     );
   }
 }

@@ -43,12 +43,17 @@ void main() {
     }
   }
 
-  Future<void> open(WidgetTester tester, {String links = '[]'}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    String links = '[]',
+    Size size = const Size(400, 600),
+    int pages = 10,
+  }) async {
     tester.view
-      ..physicalSize = const Size(400, 600)
+      ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    PdfNative.instance = FakePdfNative(pages: 10, outlineJson: _outline, linksJson: links, image: onePixelImage);
+    PdfNative.instance = FakePdfNative(pages: pages, outlineJson: _outline, linksJson: links, image: onePixelImage);
     final PdfDocument document = await PdfDocument.openBytes(Uint8List(1));
     await tester.pumpWidget(
       MaterialApp(
@@ -150,6 +155,46 @@ void main() {
     await tester.tap(find.text('Two and a half'));
     await settle(tester);
     expect(page(), 6);
+  });
+
+  testWidgets('a bookmark is added and leads back to its page', (WidgetTester tester) async {
+    store.saveProgress('book', const BookProgress(page: 5, pageCount: 10));
+    await open(tester);
+    await tester.tap(find.byTooltip('Bookmark this page'));
+    await tester.pump();
+    expect(find.byTooltip('Remove bookmark'), findsOneWidget);
+    await tester.tap(find.byTooltip('Previous page'));
+    await settle(tester);
+    expect(find.byTooltip('Bookmark this page'), findsOneWidget);
+    await tester.tap(find.byTooltip('Contents'));
+    await settle(tester);
+    await tester.tap(find.text('Page 6'));
+    await settle(tester);
+    expect(page(), 5);
+    await tester.tap(find.byTooltip('Remove bookmark'));
+    await tester.pump();
+    expect(find.byTooltip('Bookmark this page'), findsOneWidget);
+  });
+
+  testWidgets('two pages in landscape share the bookmark button, and the end is reached', (WidgetTester tester) async {
+    store.saveProgress('book', const BookProgress(page: 2, pageCount: 11));
+    await open(tester, size: const Size(900, 500), pages: 11);
+    await tester.tap(find.byTooltip('Bookmark this page'));
+    await tester.tap(find.byTooltip('Previous page'));
+    await settle(tester);
+    expect(find.byTooltip('Bookmark this page'), findsOneWidget);
+    await tester.tap(find.byTooltip('Next page'));
+    await settle(tester);
+    expect(page(), 1, reason: 'the bookmarked page is on the right');
+    await tester.tap(find.byTooltip('Remove bookmark'));
+    await tester.pump();
+    expect(find.byTooltip('Bookmark this page'), findsOneWidget);
+    for (int i = 0; i < 4; i++) {
+      await tester.tap(find.byTooltip('Next page'));
+      await settle(tester);
+    }
+    expect(store.progressOf('book')?.fraction, 1);
+    expect(find.text('11 / 11').hitTestable(), findsOneWidget);
   });
 
   testWidgets('a new theme or arrangement keeps the page', (WidgetTester tester) async {

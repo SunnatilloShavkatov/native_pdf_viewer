@@ -28,6 +28,7 @@ class PdfPageView extends StatefulWidget {
     required this.currentSearchColor,
     required this.onLinkTap,
     this.onDoubleTapZoom,
+    this.onImage,
   });
 
   final PdfDocument document;
@@ -46,6 +47,9 @@ class PdfPageView extends StatefulWidget {
 
   /// Called with the global position of a double tap. When null, a double tap selects a word.
   final ValueChanged<Offset>? onDoubleTapZoom;
+
+  /// Called with every image of the page that is shown.
+  final ValueChanged<Uint8List>? onImage;
 
   @override
   State<PdfPageView> createState() => _PdfPageViewState();
@@ -119,8 +123,16 @@ class _PdfPageViewState extends State<PdfPageView> {
     }
   }
 
-  void _loadContents() {
-    unawaited(_loadImage());
+  void _loadContents() => unawaited(_loadImageThenParts());
+
+  /// The native side works on one thing at a time, so the image goes first. A page that is turned before its image is
+  /// ready does not extract its text at all.
+  Future<void> _loadImageThenParts() async {
+    final int request = _pageRequest;
+    await _loadImage();
+    if (!mounted || request != _pageRequest) {
+      return;
+    }
     unawaited(
       _loadPart('extracting the text layer', widget.document.textLayer, (PdfTextLayer layer) => _layer = layer),
     );
@@ -142,6 +154,9 @@ class _PdfPageViewState extends State<PdfPageView> {
         _image = image ?? _image;
         _imageFailed = image == null;
       });
+      if (image != null) {
+        widget.onImage?.call(image);
+      }
     }
   }
 

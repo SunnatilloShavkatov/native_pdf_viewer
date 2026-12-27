@@ -4,7 +4,7 @@ import 'package:hive_ce/hive.dart';
 import 'package:native_pdf_viewer/src/cache/pdf_cache.dart';
 import 'package:native_pdf_viewer/src/highlight/pdf_highlight.dart';
 
-/// [PdfCache] backed by hive_ce. Text layers and highlights are stored as JSON strings, so no
+/// [PdfCache] backed by hive_ce. Text layers, highlights and bookmarks are stored as JSON strings, so no
 /// TypeAdapters or code generation are needed.
 ///
 /// Open once at startup and pass it to `PdfDocument.openFile` / `openBytes`. `path` is a
@@ -12,12 +12,13 @@ import 'package:native_pdf_viewer/src/highlight/pdf_highlight.dart';
 /// ```dart
 /// final cache = await HivePdfCache.open(path: appDocsDir.path);
 /// ```
-class HivePdfCache implements PdfCache {
-  new _(this._textLayers, this._highlights);
+class HivePdfCache implements PdfBookmarkCache {
+  new _(this._textLayers, this._highlights, this._bookmarks);
 
   // Bump the suffix when the native glyph boxes change, so old layers are not reused.
   static const String _textLayerBox = 'pdf_viewer_text_layers_v2';
   static const String _highlightBox = 'pdf_viewer_highlights';
+  static const String _bookmarkBox = 'pdf_viewer_bookmarks';
 
   static Future<HivePdfCache>? _opening;
 
@@ -35,11 +36,13 @@ class HivePdfCache implements PdfCache {
     Hive.init(path);
     final Box<String> textLayers = await Hive.openBox<String>(_textLayerBox);
     final Box<String> highlights = await Hive.openBox<String>(_highlightBox);
-    return HivePdfCache._(textLayers, highlights);
+    final Box<String> bookmarks = await Hive.openBox<String>(_bookmarkBox);
+    return HivePdfCache._(textLayers, highlights, bookmarks);
   }
 
   final Box<String> _textLayers;
   final Box<String> _highlights;
+  final Box<String> _bookmarks;
 
   @override
   Future<String?> readTextLayer(String documentKey, int page) async => _textLayers.get(_pageKey(documentKey, page));
@@ -68,10 +71,21 @@ class HivePdfCache implements PdfCache {
     return _highlights.put(documentKey, jsonEncode(<Map<String, Object?>>[for (final h in highlights) h.toJson()]));
   }
 
-  /// Removes all cached text layers and highlights.
+  @override
+  Future<List<int>> readBookmarks(String documentKey) async {
+    final String? raw = _bookmarks.get(documentKey);
+    return raw == null ? const <int>[] : (jsonDecode(raw) as List<dynamic>).cast<int>();
+  }
+
+  @override
+  Future<void> writeBookmarks(String documentKey, List<int> pages) =>
+      pages.isEmpty ? _bookmarks.delete(documentKey) : _bookmarks.put(documentKey, jsonEncode(pages));
+
+  /// Removes all cached text layers, highlights and bookmarks.
   Future<void> clear() async {
     await _textLayers.clear();
     await _highlights.clear();
+    await _bookmarks.clear();
   }
 
   static String _pageKey(String documentKey, int page) => '$documentKey#$page';

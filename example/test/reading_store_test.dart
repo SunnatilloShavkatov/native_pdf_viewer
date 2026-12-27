@@ -20,6 +20,7 @@ void main() {
       ..saveProgress('a', const BookProgress(page: 4, pageCount: 10))
       ..theme = ReaderTheme.night
       ..layout = PdfLayoutMode.continuous
+      ..cropMargins = true
       ..flush();
 
     final ReadingStore store = ReadingStore.load(file);
@@ -28,6 +29,13 @@ void main() {
     expect(store.progressOf('b'), isNull);
     expect(store.theme, ReaderTheme.night);
     expect(store.layout, PdfLayoutMode.continuous);
+    expect(store.cropMargins, isTrue);
+  });
+
+  test('a new reader, and one who read single pages, gets a book', () {
+    expect(ReadingStore.load(file).layout, PdfLayoutMode.spread);
+    file.writeAsStringSync('{"layout":"single"}');
+    expect(ReadingStore.load(file).layout, PdfLayoutMode.spread);
   });
 
   test('writes nothing without changes', () {

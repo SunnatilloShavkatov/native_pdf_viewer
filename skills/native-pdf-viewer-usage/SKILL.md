@@ -151,7 +151,28 @@ if (highlight != null) await document.removeHighlight(highlight.id);
 final List<PdfHighlight> saved = document.highlights;
 ```
 
-## Keep highlights between launches
+## Read like a book
+
+```dart
+PdfView(
+  document: document,
+  controller: controller,
+  layoutMode: PdfLayoutMode.spread, // two pages in a wide view, one in a tall view
+  scrollDirection: Axis.horizontal,
+  cropMargins: true, // hides empty margins, so the text is larger
+  pageTheme: PdfPageTheme.night, // light, sepia, night, or black for OLED screens
+)
+
+// Bookmarked pages. The document is a ChangeNotifier and announces changes.
+await document.toggleBookmark(controller.currentPage);
+final bool marked = controller.currentPages.any(document.isBookmarked); // two pages in a spread
+final List<int> bookmarks = document.bookmarkedPages;
+```
+
+- Do not wrap `PdfView` in a `ColorFiltered` for a night mode: it would recolor the toolbars too. Use `pageTheme`.
+- `document.outline()` is the table of contents of the file; `bookmarkedPages` are the reader's own.
+
+## Keep highlights and bookmarks between launches
 
 The default `NoPdfCache` stores nothing. For persistence pass a cache to every `open` call:
 
@@ -162,6 +183,7 @@ final PdfDocument document = await PdfDocument.openUrl(uri, cache: cache, cacheK
 
 - `openUrl` uses the URL as the cache key and `openAsset` the asset name. Pass a new `cacheKey` when the content changes.
 - For a signed URL, always pass a stable `cacheKey`; the default would store the URL with its signature on disk.
+- An own cache class implements `PdfCache`, or `PdfBookmarkCache` to keep bookmarks as well.
 - The cache is not encrypted. Do not pass one for confidential documents. Documents opened with a password never use it.
 - Call `cache.clear()` on logout if the documents belong to a user.
 

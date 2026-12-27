@@ -36,6 +36,7 @@ class PdfViewController extends ChangeNotifier {
   String? _activeHighlightId;
   PdfViewport? _viewport;
   int _currentPage = 0;
+  List<int> _currentPages = const <int>[0];
   double _zoom = 1;
   bool _disposed = false;
 
@@ -52,8 +53,12 @@ class PdfViewController extends ChangeNotifier {
   /// Pages of the attached document, or 0.
   int get pageCount => _document?.pageCount ?? 0;
 
-  /// The page in the middle of the view.
+  /// The page in the middle of the view. With two pages side by side the left one, or the page that was asked for, and
+  /// at the end of the document the last one.
   int get currentPage => _currentPage;
+
+  /// The [currentPage], together with the page beside it when two pages are shown.
+  List<int> get currentPages => _currentPages;
 
   /// Current zoom. At 1 the page fits the view.
   double get zoom => _zoom;
@@ -68,20 +73,13 @@ class PdfViewController extends ChangeNotifier {
     viewport.reveal(destination.page, y: destination.top, animate: animate);
   }
 
-  /// Shows the next page. Returns false on the last one.
+  /// Shows the next page, or the next two when they are side by side. Returns false at the end.
   bool nextPage({bool animate = true}) => _step(1, animate);
 
-  /// Shows the previous page. Returns false on the first one.
+  /// Shows the previous page, or the previous two when they are side by side. Returns false at the start.
   bool previousPage({bool animate = true}) => _step(-1, animate);
 
-  bool _step(int delta, bool animate) {
-    final int target = _currentPage + delta;
-    if (target < 0 || target >= pageCount) {
-      return false;
-    }
-    jumpToPage(target, animate: animate);
-    return true;
-  }
+  bool _step(int delta, bool animate) => _viewport?.turn(delta, animate: animate) ?? false;
 
   /// Zooms around the middle of the view. Clamped to the range the `PdfView` allows.
   void setZoom(double zoom) => _requireViewport().zoomTo(zoom);
@@ -112,6 +110,7 @@ class PdfViewController extends ChangeNotifier {
   void attachViewport(PdfViewport viewport, {required int page, required double zoom}) {
     _viewport = viewport;
     _currentPage = page;
+    _currentPages = List<int>.unmodifiable(viewport.pagesWith(page));
     _zoom = zoom;
   }
 
@@ -126,8 +125,10 @@ class PdfViewController extends ChangeNotifier {
   /// Called by `PdfView` after the user or this controller moved the view.
   @internal
   void reportView({required int page, required double zoom}) {
-    if (page != _currentPage || zoom != _zoom) {
+    final List<int> pages = _viewport?.pagesWith(page) ?? <int>[page];
+    if (page != _currentPage || zoom != _zoom || !listEquals(pages, _currentPages)) {
       _currentPage = page;
+      _currentPages = List<int>.unmodifiable(pages);
       _zoom = zoom;
       notifyListeners();
     }

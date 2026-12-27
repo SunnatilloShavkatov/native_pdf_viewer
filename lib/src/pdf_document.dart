@@ -14,12 +14,13 @@ import 'package:native_pdf_viewer/src/search/pdf_text_index.dart';
 import 'package:native_pdf_viewer/src/search/pdf_text_match.dart';
 import 'package:native_pdf_viewer/src/text/pdf_text_layer.dart';
 import 'package:native_pdf_viewer/src/util/lru_cache.dart';
+import 'package:native_pdf_viewer/src/util/pdf_crop.dart';
 import 'package:native_pdf_viewer/src/util/report_error.dart';
 
-/// An open PDF. Rendered pages are kept in a small in-memory LRU; text layers and highlights go through [PdfCache].
-/// Notifies listeners when highlights change.
+/// An open PDF. Rendered pages are kept in a small in-memory LRU; text layers, highlights and bookmarks go
+/// through [PdfCache]. Notifies listeners when highlights or bookmarks change.
 class PdfDocument extends ChangeNotifier {
-  new _(this._native, this._id, this.cacheKey, this._cache, this._highlights);
+  new _(this._native, this._id, this.cacheKey, this._cache, this._highlights, this._bookmarks);
 
   /// Opens a file. [cacheKey] defaults to path, size and modification time, so a changed file gets a fresh cache.
   ///
@@ -119,7 +120,22 @@ class PdfDocument extends ChangeNotifier {
   static Future<PdfDocument> _create(PdfNative native, int id, String key, PdfCache cache, String? password) async {
     final PdfCache allowed = password == null ? cache : const NoPdfCache();
     final List<PdfHighlight> highlights = await _readHighlights(allowed, key);
-    return PdfDocument._(native, id, key, allowed, highlights);
+    final Set<int> bookmarks = await _readBookmarks(allowed, key);
+    final PdfDocument document = PdfDocument._(native, id, key, allowed, highlights, bookmarks);
+    // The cache may come from another version of the file.
+    document._bookmarks.removeWhere((int page) => page < 0 || page >= document.pageCount);
+    return document;
+  }
+
+  /// A failing read starts the document with no saved bookmarks instead of failing to open.
+  static Future<Set<int>> _readBookmarks(PdfCache cache, String key) async {
+    try {
+      // Copied here, because a list with damaged data may fail only when it is read.
+      return cache is PdfBookmarkCache ? <int>{...await cache.readBookmarks(key)} : <int>{};
+    } on Object catch (error, stack) {
+      reportPdfError(error, stack, 'while reading saved bookmarks');
+      return <int>{};
+    }
   }
 
   /// A failing read starts the document with no saved highlights instead of failing to open.
@@ -148,6 +164,11 @@ class PdfDocument extends ChangeNotifier {
   final Map<int, Future<List<PdfLink>>> _links = <int, Future<List<PdfLink>>>{};
   Future<List<PdfOutlineItem>>? _outline;
   List<PdfHighlight> _highlights;
+  final Set<int> _bookmarks;
+
+  /// Where the content of a page is, or null for an empty page. Holds the pages measured so far.
+  final Map<int, Rect?> _inks = <int, Rect?>{};
+  Future<Rect>? _marginCrop;
   bool _closed = false;
 
   late final int pageCount = _native.pageCount(_id);
@@ -175,6 +196,45 @@ class PdfDocument extends ChangeNotifier {
     }
     return bytes;
   }
+
+  /// The part of a page without the margins, common to most pages. Looks at a few pages in low resolution, once.
+  @internal
+  Future<Rect> marginCrop() => _marginCrop ??= _findMarginCrop();
+
+  Future<Rect> _findMarginCrop() async {
+    for (final int page in cropSamplePages(pageCount)) {
+      if (_closed) {
+        return pdfFullPage;
+      }
+      try {
+        await measureInk(page, await _native.renderPage(_id, page, inkImageWidth));
+      } on Object catch (error, stack) {
+        // One damaged page must not switch cropping off.
+        if (!_closed) {
+          reportPdfError(error, stack, 'while measuring the margins of page $page');
+        }
+      }
+    }
+    return commonCrop(_inks.values.nonNulls.toList());
+  }
+
+  /// Finds the content of [page] on its rendered [image]. Does nothing when it is known.
+  @internal
+  Future<void> measureInk(int page, Uint8List image) async {
+    if (_inks.containsKey(page)) {
+      return;
+    }
+    try {
+      _inks[page] = await findInk(image);
+    } on Object catch (error, stack) {
+      _inks[page] = null;
+      reportPdfError(error, stack, 'while measuring the margins of page $page');
+    }
+  }
+
+  /// The part of [page] to show for a document cropped to [crop]: more when the page has content outside of it.
+  @internal
+  Rect shownPartOf(int page, Rect crop) => crop == pdfFullPage ? crop : shownPart(crop, _inks[page]);
 
   /// Glyph boxes for [page]. Reads memory, then the cache, then native; concurrent callers share one extraction.
   Future<PdfTextLayer> textLayer(int page) {
@@ -295,6 +355,38 @@ class PdfDocument extends ChangeNotifier {
     ];
     notifyListeners();
     await _persistHighlights();
+  }
+
+  /// Zero-based pages the reader bookmarked, in page order. For the table of contents see [outline].
+  List<int> get bookmarkedPages => _bookmarks.toList()..sort();
+
+  bool isBookmarked(int page) => _bookmarks.contains(page);
+
+  /// Adds a bookmark to [page], or removes it. Throws [RangeError] when the document has no such page.
+  ///
+  /// Kept between launches when the cache is a [PdfBookmarkCache], like `HivePdfCache`. Without one, and in a document
+  /// opened with a password, bookmarks last until the document is closed.
+  Future<void> toggleBookmark(int page) async {
+    _ensureOpen();
+    RangeError.checkValueInInterval(page, 0, pageCount - 1, 'page');
+    if (!_bookmarks.remove(page)) {
+      _bookmarks.add(page);
+    }
+    notifyListeners();
+    await _persistBookmarks();
+  }
+
+  /// Bookmarks stay usable in memory when the cache write fails; the failure is reported, not thrown.
+  Future<void> _persistBookmarks() async {
+    final PdfCache cache = _cache;
+    if (cache is! PdfBookmarkCache) {
+      return;
+    }
+    try {
+      await cache.writeBookmarks(cacheKey, bookmarkedPages);
+    } on Object catch (error, stack) {
+      reportPdfError(error, stack, 'while saving bookmarks');
+    }
   }
 
   void _ensureOpen() {

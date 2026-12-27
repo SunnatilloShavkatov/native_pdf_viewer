@@ -27,18 +27,19 @@ class ReaderPage extends StatelessWidget {
       data: store.theme.themeData,
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: store.theme.brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-        child: _Reader(page: this, theme: store.theme, layout: store.layout),
+        child: _Reader(page: this, theme: store.theme, layout: store.layout, cropMargins: store.cropMargins),
       ),
     ),
   );
 }
 
 class _Reader extends StatefulWidget {
-  const new({required this.page, required this.theme, required this.layout});
+  const new({required this.page, required this.theme, required this.layout, required this.cropMargins});
 
   final ReaderPage page;
   final ReaderTheme theme;
   final PdfLayoutMode layout;
+  final bool cropMargins;
 
   @override
   State<_Reader> createState() => _ReaderState();
@@ -120,6 +121,7 @@ class _ReaderState extends State<_Reader> {
     final PdfDestination? destination = await ContentsSheet.show(
       context,
       chapters: _chapters,
+      bookmarks: _document.bookmarkedPages,
       current: Chapter.at(_chapters, _controller.currentPage),
     );
     if (destination != null && mounted) {
@@ -163,27 +165,26 @@ class _ReaderState extends State<_Reader> {
     ),
   );
 
-  Widget _book() => ColorFiltered(
-    colorFilter: widget.theme.filter,
-    child: ColoredBox(
-      color: const Color(0xFFE0E0E0),
-      child: SafeArea(
-        child: Listener(
-          onPointerDown: (PointerDownEvent _) => _linkTapped = false,
-          child: ReaderTapZones(
+  Widget _book() => ColoredBox(
+    color: widget.theme.margin,
+    child: SafeArea(
+      child: Listener(
+        onPointerDown: (PointerDownEvent _) => _linkTapped = false,
+        child: ReaderTapZones(
+          controller: _controller,
+          turnsPages: widget.layout != PdfLayoutMode.continuous,
+          onCenterTap: _onCenterTap,
+          child: PdfView(
+            document: _document,
             controller: _controller,
-            turnsPages: widget.layout == PdfLayoutMode.single,
-            onCenterTap: _onCenterTap,
-            child: PdfView(
-              document: _document,
-              controller: _controller,
-              layoutMode: widget.layout,
-              scrollDirection: widget.layout == PdfLayoutMode.single ? Axis.horizontal : Axis.vertical,
-              initialPage: _initialPage,
-              doubleTapToZoom: true,
-              onPageChanged: _onPageChanged,
-              onLinkTap: _onLinkTap,
-            ),
+            layoutMode: widget.layout,
+            pageTheme: widget.theme.pageTheme,
+            cropMargins: widget.cropMargins,
+            scrollDirection: widget.layout == PdfLayoutMode.continuous ? Axis.vertical : Axis.horizontal,
+            initialPage: _initialPage,
+            doubleTapToZoom: true,
+            onPageChanged: _onPageChanged,
+            onLinkTap: _onLinkTap,
           ),
         ),
       ),
@@ -210,8 +211,18 @@ class _ReaderState extends State<_Reader> {
           title: ListenableBuilder(listenable: _controller, builder: (BuildContext context, Widget? child) => _title()),
           actions: <Widget>[
             IconButton(tooltip: 'Search', icon: const Icon(Icons.search), onPressed: () => _setSearching(true)),
-            if (_chapters.isNotEmpty)
-              IconButton(tooltip: 'Contents', icon: const Icon(Icons.toc), onPressed: _showContents),
+            ListenableBuilder(
+              listenable: Listenable.merge(<Listenable>[_controller, _document]),
+              builder: (BuildContext context, Widget? child) => _bookmarkButton(),
+            ),
+            ListenableBuilder(
+              listenable: _document,
+              builder: (BuildContext context, Widget? child) => IconButton(
+                tooltip: 'Contents',
+                icon: const Icon(Icons.toc),
+                onPressed: _chapters.isEmpty && _document.bookmarkedPages.isEmpty ? null : _showContents,
+              ),
+            ),
             IconButton(
               tooltip: 'Display',
               icon: const Icon(Icons.text_format),
@@ -219,6 +230,20 @@ class _ReaderState extends State<_Reader> {
             ),
           ],
         );
+
+  /// Stands for both pages when two are shown.
+  Widget _bookmarkButton() {
+    final List<int> bookmarked = _controller.currentPages.where(_document.isBookmarked).toList();
+    return IconButton(
+      tooltip: bookmarked.isEmpty ? 'Bookmark this page' : 'Remove bookmark',
+      icon: Icon(bookmarked.isEmpty ? Icons.bookmark_border : Icons.bookmark),
+      onPressed: () {
+        for (final int page in bookmarked.isEmpty ? <int>[_controller.currentPage] : bookmarked) {
+          unawaited(_document.toggleBookmark(page));
+        }
+      },
+    );
+  }
 
   Widget _title() {
     final Chapter? chapter = Chapter.at(_chapters, _controller.currentPage);

@@ -17,6 +17,8 @@ A Flutter PDF viewer with native rendering, navigation, zoom, text search, text 
 - Open password-protected PDFs.
 - Scroll continuously or page by page, vertically or horizontally.
 - Go to a page or bookmark, zoom from code, and drag the page indicator to move fast.
+- Read like a book: two pages side by side in landscape, hidden margins, and light, sepia, night or black colors.
+- Bookmark pages.
 - Search the whole document, with match case and whole word options.
 - Read the outline (table of contents) and follow links.
 - Select text with a double tap or a long press, and copy it.
@@ -128,6 +130,7 @@ controller.previousPage();
 controller.setZoom(2); // 1 fits the page to the view
 
 controller.currentPage;
+controller.currentPages; // both pages when two are side by side
 controller.pageCount;
 controller.zoom;
 ```
@@ -181,7 +184,28 @@ controller.clearSelection();
 
 Highlights are stored on the `PdfDocument`. Read them with `document.highlights` or `document.highlightsForPage(page)`, add with `addHighlight`, and remove with `removeHighlight(id)`. The document notifies its listeners when they change.
 
-### Persist text layers and highlights
+### Read like a book
+
+```dart
+PdfView(
+  document: document,
+  controller: controller,
+  layoutMode: PdfLayoutMode.spread, // two pages in landscape, one in portrait
+  scrollDirection: Axis.horizontal,
+  cropMargins: true,
+  pageTheme: PdfPageTheme.sepia,
+)
+```
+
+Bookmark pages on the document. It notifies its listeners when bookmarks change:
+
+```dart
+await document.toggleBookmark(controller.currentPage);
+document.isBookmarked(4);
+document.bookmarkedPages; // zero-based, in page order
+```
+
+### Persist text layers, highlights and bookmarks
 
 ```dart
 final cache = await HivePdfCache.open(path: appDocsDir.path);
@@ -201,6 +225,8 @@ abstract class PdfCache {
 }
 ```
 
+To keep bookmarks too, implement `PdfBookmarkCache`, which adds `readBookmarks` and `writeBookmarks`.
+
 The cache key decides when cached data is reused:
 
 - `openFile`: defaults to path + file size + modification time, so an edited file gets a fresh cache.
@@ -210,27 +236,29 @@ The cache key decides when cached data is reused:
 
 `PdfView` accepts:
 
-| Parameter            | Default         | Purpose                                                                  |
-|----------------------|-----------------|--------------------------------------------------------------------------|
-| `document`           | required        | The open `PdfDocument`.                                                  |
-| `controller`         | internal        | Pass your own to navigate, zoom, search, copy or highlight from outside. |
-| `layoutMode`         | `continuous`    | `PdfLayoutMode.continuous`, or `single` for one page at a time.          |
-| `scrollDirection`    | `Axis.vertical` | Direction in which the pages follow each other.                          |
-| `initialPage`        | `0`             | Zero-based page shown first.                                             |
-| `initialZoom`        | `1`             | Zoom at the start.                                                       |
-| `maxZoom`            | `4`             | Largest zoom. The smallest is 1.                                         |
-| `doubleTapToZoom`    | `false`         | A double tap zooms instead of selecting a word.                          |
-| `showScrollHead`     | `true`          | Draggable page indicator while scrolling.                                |
-| `pageSpacing`        | `12`            | Gap between pages in continuous mode, in logical pixels.                 |
-| `highlightColor`     | yellow          | Color used by the toolbar's highlight action.                            |
-| `selectionColor`     | blue            | Color of the selection overlay.                                          |
-| `searchColor`        | amber           | Color of the search matches.                                             |
-| `currentSearchColor` | deep orange     | Color of the match shown now.                                            |
-| `backgroundColor`    | light grey      | Background behind the pages.                                             |
-| `onPageChanged`      | none            | Called with the zero-based page.                                         |
-| `onZoomChanged`      | none            | Called with the zoom.                                                    |
-| `onSelectionChanged` | none            | Called with the selected text, or null when it is cleared.               |
-| `onLinkTap`          | none            | Called with the address of a tapped web, mail or phone link.             |
+| Parameter            | Default         | Purpose                                                                                                             |
+|----------------------|-----------------|---------------------------------------------------------------------------------------------------------------------|
+| `document`           | required        | The open `PdfDocument`.                                                                                             |
+| `controller`         | internal        | Pass your own to navigate, zoom, search, copy or highlight from outside.                                            |
+| `layoutMode`         | `continuous`    | `PdfLayoutMode.continuous`, `single` for one page at a time, or `spread` for two pages side by side in a wide view. |
+| `pageTheme`          | `light`         | `PdfPageTheme.light`, `sepia`, `night`, or `black` for OLED screens.                                                |
+| `cropMargins`        | `false`         | Hides the empty margins, so the text is larger.                                                                     |
+| `scrollDirection`    | `Axis.vertical` | Direction in which the pages follow each other.                                                                     |
+| `initialPage`        | `0`             | Zero-based page shown first.                                                                                        |
+| `initialZoom`        | `1`             | Zoom at the start.                                                                                                  |
+| `maxZoom`            | `4`             | Largest zoom. The smallest is 1.                                                                                    |
+| `doubleTapToZoom`    | `false`         | A double tap zooms instead of selecting a word.                                                                     |
+| `showScrollHead`     | `true`          | Draggable page indicator while scrolling.                                                                           |
+| `pageSpacing`        | `12`            | Gap between pages in continuous mode, in logical pixels.                                                            |
+| `highlightColor`     | yellow          | Color used by the toolbar's highlight action.                                                                       |
+| `selectionColor`     | blue            | Color of the selection overlay.                                                                                     |
+| `searchColor`        | amber           | Color of the search matches.                                                                                        |
+| `currentSearchColor` | deep orange     | Color of the match shown now.                                                                                       |
+| `backgroundColor`    | light grey      | Background behind the pages.                                                                                        |
+| `onPageChanged`      | none            | Called with the zero-based page.                                                                                    |
+| `onZoomChanged`      | none            | Called with the zoom.                                                                                               |
+| `onSelectionChanged` | none            | Called with the selected text, or null when it is cleared.                                                          |
+| `onLinkTap`          | none            | Called with the address of a tapped web, mail or phone link.                                                        |
 
 ## Error handling
 
@@ -310,6 +338,7 @@ See [CLAUDE.md](CLAUDE.md) / [AGENTS.md](AGENTS.md) for contributor and AI-agent
 ## Known limitations
 
 - Text selection depends on the PDF containing extractable text; scanned pages without an OCR layer have no selectable text.
+- `PdfPageTheme.night` and `black` also invert the pictures on a page.
 - Rendered pages are kept in a small in-memory LRU (12 pages per document).
 
 ## License
