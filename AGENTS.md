@@ -14,21 +14,21 @@ Public API is exported from `lib/native_pdf_viewer.dart`. Everything under `lib/
 
 ## Layout
 
-| Path                                                   | Contents                                                                                 |
-|--------------------------------------------------------|------------------------------------------------------------------------------------------|
-| `lib/native_pdf_viewer.dart`                           | Public exports only. Add new public types here.                                          |
-| `lib/src/pdf_document.dart`                            | `PdfDocument`: open (file/bytes/asset/URL), render, text layers, highlights.             |
-| `lib/src/pdf_view_controller.dart`                     | `PdfViewController` and `PdfSelection`: selection, copy, highlight.                      |
+| Path                                                   | Contents                                                                                  |
+|--------------------------------------------------------|-------------------------------------------------------------------------------------------|
+| `lib/native_pdf_viewer.dart`                           | Public exports only. Add new public types here.                                           |
+| `lib/src/pdf_document.dart`                            | `PdfDocument`: open (file/bytes/asset/URL), render, text layers, highlights.              |
+| `lib/src/pdf_view_controller.dart`                     | `PdfViewController` and `PdfSelection`: selection, copy, highlight.                       |
 | `lib/src/widgets/`                                     | `PdfView` (toolbar, selection), `PdfLoader` (opens and disposes), `PdfPageView`, painter. |
-| `lib/src/native/`                                      | `PdfNative` interface and `AndroidPdfNative` / `DarwinPdfNative` implementations.        |
-| `lib/src/bindings/`                                    | **Generated** JNI and FFI bindings. Do not hand-edit.                                    |
-| `lib/src/cache/`                                       | `PdfCache` interface, `NoPdfCache`, `HivePdfCache`.                                      |
-| `lib/src/text/`, `lib/src/highlight/`, `lib/src/util/` | Text layer model, highlight model, LRU cache.                                            |
-| `android/src/main/kotlin/uz/plugin/native_pdf_viewer/` | Kotlin side: `PdfViewerApi` facade, plugin, document host, text extractor, callbacks.    |
-| `ios/native_pdf_viewer/Sources/`                       | Swift plugin and API; `native_pdf_viewer_c/` holds the C header and Objective-C wrapper. |
-| `tool/`                                                | Binding generators: `ffigen.dart` (iOS), `jnigen.dart` (Android).                        |
-| `example/`                                             | Demo app; `example/assets/sample.pdf`.                                                   |
-| `test/`                                                | Unit tests for the text layer and selection controller.                                  |
+| `lib/src/native/`                                      | `PdfNative` interface and `AndroidPdfNative` / `DarwinPdfNative` implementations.         |
+| `lib/src/bindings/`                                    | **Generated** JNI and FFI bindings. Do not hand-edit.                                     |
+| `lib/src/cache/`                                       | `PdfCache` interface, `NoPdfCache`, `HivePdfCache`.                                       |
+| `lib/src/text/`, `lib/src/highlight/`, `lib/src/util/` | Text layer model, highlight model, LRU cache.                                             |
+| `android/src/main/kotlin/uz/plugin/native_pdf_viewer/` | Kotlin side: `PdfViewerApi` facade, plugin, document host, text extractor, callbacks.     |
+| `ios/native_pdf_viewer/Sources/`                       | Swift plugin and API; `native_pdf_viewer_c/` holds the C header and Objective-C wrapper.  |
+| `tool/`                                                | Binding generators: `ffigen.dart` (iOS), `jnigen.dart` (Android).                         |
+| `example/`                                             | Demo app; `example/assets/sample.pdf`.                                                    |
+| `test/`                                                | Unit tests for the text layer and selection controller.                                   |
 
 ## Commands
 

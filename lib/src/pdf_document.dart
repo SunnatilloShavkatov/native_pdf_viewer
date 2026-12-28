@@ -94,7 +94,12 @@ class PdfDocument extends ChangeNotifier {
     final HttpClient client = HttpClient()..connectionTimeout = timeout;
     try {
       final HttpClientRequest request = await client.getUrl(url).timeout(timeout);
-      headers.forEach(request.headers.set);
+      try {
+        headers.forEach(request.headers.set);
+      } on FormatException {
+        // Its message holds the value, which can be an access token.
+        throw PdfException('Cannot download PDF from $source: a header is not valid');
+      }
       final HttpClientResponse response = await request.close().timeout(timeout);
       if (response.statusCode != HttpStatus.ok) {
         throw PdfException('Cannot download PDF from $source (HTTP ${response.statusCode})');
@@ -152,7 +157,9 @@ class PdfDocument extends ChangeNotifier {
   final int _id;
   final PdfCache _cache;
 
-  /// Key under which text layers and highlights are cached.
+  /// Key under which text layers, highlights and bookmarks are cached. By default it is made from the path, size
+  /// and modification time of a file, from the length and the first and last 64 KB of bytes, or it is the asset name or
+  /// the URL. Pass your own key when the content can change without changing these.
   final String cacheKey;
 
   final LruCache<String, Uint8List> _pages = LruCache<String, Uint8List>(12);
@@ -171,9 +178,10 @@ class PdfDocument extends ChangeNotifier {
   Future<Rect>? _marginCrop;
   bool _closed = false;
 
+  /// Number of pages.
   late final int pageCount = _native.pageCount(_id);
 
-  /// Page size in PDF points.
+  /// Size of the zero-based [page] in PDF points (1/72 inch), as displayed: turned and cropped like the PDF says.
   Size pageSize(int page) => _sizes[page] ??= Size(_native.pageWidth(_id, page), _native.pageHeight(_id, page));
 
   /// True when [renderPage] answers from memory.
@@ -335,11 +343,15 @@ class PdfDocument extends ChangeNotifier {
   /// All highlights of this document, in the order they were added.
   List<PdfHighlight> get highlights => List<PdfHighlight>.unmodifiable(_highlights);
 
+  /// The [highlights] on the zero-based [page].
   List<PdfHighlight> highlightsForPage(int page) => <PdfHighlight>[
     for (final PdfHighlight h in _highlights)
       if (h.page == page) h,
   ];
 
+  /// Adds a highlight and saves it in the cache. The PDF file itself never changes.
+  ///
+  /// To highlight what the user selected, call `PdfViewController.highlightSelection` instead.
   Future<void> addHighlight(PdfHighlight highlight) async {
     _ensureOpen();
     _highlights = <PdfHighlight>[..._highlights, highlight];
@@ -347,6 +359,7 @@ class PdfDocument extends ChangeNotifier {
     await _persistHighlights();
   }
 
+  /// Removes the highlight with this [id], also from the cache. Does nothing when there is none.
   Future<void> removeHighlight(String id) async {
     _ensureOpen();
     _highlights = <PdfHighlight>[
@@ -360,6 +373,7 @@ class PdfDocument extends ChangeNotifier {
   /// Zero-based pages the reader bookmarked, in page order. For the table of contents see [outline].
   List<int> get bookmarkedPages => _bookmarks.toList()..sort();
 
+  /// True when the reader bookmarked the zero-based [page].
   bool isBookmarked(int page) => _bookmarks.contains(page);
 
   /// Adds a bookmark to [page], or removes it. Throws [RangeError] when the document has no such page.

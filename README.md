@@ -24,6 +24,7 @@ A Flutter PDF viewer with native rendering, navigation, zoom, text search, text 
 - Read the outline (table of contents) and follow links.
 - Select text with a double tap or a long press, and copy it.
 - Create highlights, select them, and delete them.
+- React to taps, translate the toolbars, or turn text selection off.
 - Cache extracted text and highlights between app launches (optional).
 
 ## Requirements
@@ -39,6 +40,12 @@ A Flutter PDF viewer with native rendering, navigation, zoom, text search, text 
 
 ```bash
 flutter pub add native_pdf_viewer material_ui
+```
+
+To open a PDF from a URL on Android, add the internet permission to `android/app/src/main/AndroidManifest.xml`. The plugin does not add it:
+
+```xml
+<uses-permission android:name="android.permission.INTERNET"/>
 ```
 
 ## Usage
@@ -62,6 +69,9 @@ PdfLoader.url(
   builder: (context, document) => PdfView(document: document, controller: controller),
   loadingBuilder: (context) => const MyProgress(),
   errorBuilder: (context, error, retry) => MyError(onRetry: retry),
+  onLoaded: (document) => debugPrint('${document.pageCount} pages'),
+  // The message can contain a path or an address, so only the type is logged.
+  onError: (error, stackTrace) => debugPrint('PDF did not open: ${error.runtimeType}'),
 )
 ```
 
@@ -208,6 +218,38 @@ controller.clearSelection();
 ```
 
 Highlights are stored on the `PdfDocument`. Read them with `document.highlights` or `document.highlightsForPage(page)`, add with `addHighlight`, and remove with `removeHighlight(id)`. The document notifies its listeners when they change.
+
+To show a PDF without selection, set `enableTextSelection: false`. Saved highlights stay visible. This is not a protection of the content.
+
+The toolbars are in English. Translate them with `labels`:
+
+```dart
+PdfView(
+  document: document,
+  labels: const PdfViewLabels(
+    copy: 'Nusxalash',
+    highlight: 'Belgilash',
+    selectAll: 'Hammasini tanlash',
+    clear: 'Tozalash',
+    deleteHighlight: "Belgini o'chirish",
+    close: 'Yopish',
+  ),
+)
+```
+
+### React to taps
+
+`onTap` is called for a tap that had no other effect, so not on a link or a highlight, and not when the tap clears a selection:
+
+```dart
+PdfView(
+  document: document,
+  onTap: (details) {
+    // details.page is null beside the pages; details.pagePosition is 0..1 on the page.
+    setState(() => _showBars = !_showBars);
+  },
+)
+```
 
 ### Read like a book
 
@@ -408,35 +450,56 @@ To keep bookmarks too, implement `PdfBookmarkCache`, which adds `readBookmarks` 
 The cache key decides when cached data is reused:
 
 - `openFile`: defaults to path + file size + modification time, so an edited file gets a fresh cache.
-- `openBytes` / `openAsset` / `openUrl`: default to a content fingerprint, the asset name, or the URL. If the content behind a URL changes, pass a new `cacheKey` to avoid stale highlights.
+- `openBytes` / `openAsset` / `openUrl`: default to a fingerprint of the length and the first and last 64 KB, the asset name, or the URL. If the content behind a URL changes, pass a new `cacheKey` to avoid stale highlights.
 
 ### Widget options
 
 `PdfView` accepts:
 
-| Parameter            | Default         | Purpose                                                                                                             |
-|----------------------|-----------------|---------------------------------------------------------------------------------------------------------------------|
-| `document`           | required        | The open `PdfDocument`.                                                                                             |
-| `controller`         | internal        | Pass your own to navigate, zoom, search, copy or highlight from outside.                                            |
-| `layoutMode`         | `continuous`    | `PdfLayoutMode.continuous`, `single` for one page at a time, or `spread` for two pages side by side in a wide view. |
-| `pageTheme`          | `light`         | `PdfPageTheme.light`, `sepia`, `night`, or `black` for OLED screens.                                                |
-| `cropMargins`        | `false`         | Hides the empty margins, so the text is larger.                                                                     |
-| `scrollDirection`    | `Axis.vertical` | Direction in which the pages follow each other.                                                                     |
-| `initialPage`        | `0`             | Zero-based page shown first.                                                                                        |
-| `initialZoom`        | `1`             | Zoom at the start.                                                                                                  |
-| `maxZoom`            | `4`             | Largest zoom. The smallest is 1.                                                                                    |
-| `doubleTapToZoom`    | `false`         | A double tap zooms instead of selecting a word.                                                                     |
-| `showScrollHead`     | `true`          | Draggable page indicator while scrolling.                                                                           |
-| `pageSpacing`        | `12`            | Gap between pages in continuous mode, in logical pixels.                                                            |
-| `highlightColor`     | yellow          | Color used by the toolbar's highlight action.                                                                       |
-| `selectionColor`     | blue            | Color of the selection overlay.                                                                                     |
-| `searchColor`        | amber           | Color of the search matches.                                                                                        |
-| `currentSearchColor` | deep orange     | Color of the match shown now.                                                                                       |
-| `backgroundColor`    | light grey      | Background behind the pages.                                                                                        |
-| `onPageChanged`      | none            | Called with the zero-based page.                                                                                    |
-| `onZoomChanged`      | none            | Called with the zoom.                                                                                               |
-| `onSelectionChanged` | none            | Called with the selected text, or null when it is cleared.                                                          |
-| `onLinkTap`          | none            | Called with the address of a tapped web, mail or phone link.                                                        |
+| Parameter             | Default         | Purpose                                                                                                             |
+|-----------------------|-----------------|---------------------------------------------------------------------------------------------------------------------|
+| `document`            | required        | The open `PdfDocument`.                                                                                             |
+| `controller`          | internal        | Pass your own to navigate, zoom, search, copy or highlight from outside.                                            |
+| `layoutMode`          | `continuous`    | `PdfLayoutMode.continuous`, `single` for one page at a time, or `spread` for two pages side by side in a wide view. |
+| `pageTheme`           | `light`         | `PdfPageTheme.light`, `sepia`, `night`, or `black` for OLED screens.                                                |
+| `cropMargins`         | `false`         | Hides the empty margins, so the text is larger.                                                                     |
+| `scrollDirection`     | `Axis.vertical` | Direction in which the pages follow each other.                                                                     |
+| `initialPage`         | `0`             | Zero-based page shown first.                                                                                        |
+| `initialZoom`         | `1`             | Zoom at the start.                                                                                                  |
+| `maxZoom`             | `4`             | Largest zoom. The smallest is 1.                                                                                    |
+| `doubleTapToZoom`     | `false`         | A double tap zooms instead of selecting a word.                                                                     |
+| `enableTextSelection` | `true`          | Lets the user select, copy and highlight text.                                                                      |
+| `showScrollHead`      | `true`          | Draggable page indicator while scrolling.                                                                           |
+| `pageSpacing`         | `12`            | Gap between pages in continuous mode, in logical pixels.                                                            |
+| `highlightColor`      | yellow          | Color used by the toolbar's highlight action.                                                                       |
+| `selectionColor`      | blue            | Color of the selection overlay.                                                                                     |
+| `searchColor`         | amber           | Color of the search matches.                                                                                        |
+| `currentSearchColor`  | deep orange     | Color of the match shown now.                                                                                       |
+| `backgroundColor`     | light grey      | Background behind the pages.                                                                                        |
+| `labels`              | English         | Texts of the toolbars.                                                                                              |
+| `onPageChanged`       | none            | Called with the zero-based page.                                                                                    |
+| `onZoomChanged`       | none            | Called with the zoom.                                                                                               |
+| `onSelectionChanged`  | none            | Called with the selected text, or null when it is cleared.                                                          |
+| `onLinkTap`           | none            | Called with the address of a tapped web, mail or phone link.                                                        |
+| `onTap`               | none            | Called with the page and position of a tap that had no other effect.                                                |
+
+### Coming from syncfusion_flutter_pdfviewer
+
+**Pages are zero-based here** and one-based there: `jumpToPage(5)` shows the sixth page.
+
+| Syncfusion                                      | Here                                                             |
+|-------------------------------------------------|------------------------------------------------------------------|
+| `SfPdfViewer.network` / `asset` / `file`        | `PdfLoader.url` / `asset` / `file`                               |
+| `SfPdfViewer.memory`                            | `PdfLoader.bytes`                                                |
+| `PdfViewerController`                           | `PdfViewController`                                              |
+| `pageNumber`, `initialPageNumber`               | `currentPage`, `initialPage`                                     |
+| `zoomLevel`                                     | `zoom`, `setZoom`                                                |
+| `searchText`, `nextInstance`                    | `searcher.search`, `searcher.next`                               |
+| `pageLayoutMode`                                | `layoutMode`                                                     |
+| `enableDoubleTapZooming`, on by default         | `doubleTapToZoom`, off by default                                |
+| `onDocumentLoaded`, `onDocumentLoadFailed`      | `PdfLoader.onLoaded`, `PdfLoader.onError`                        |
+| `onTap`                                         | `onTap`                                                          |
+| Form fields, sticky notes, saving into the PDF  | Not supported                                                    |
 
 ## Error handling
 
@@ -445,8 +508,9 @@ Failures are thrown as `PdfException`, for example when a URL download returns a
 ```dart
 try {
   final doc = await PdfDocument.openUrl(uri);
-} on PdfException catch (e) {
-  debugPrint(e.message);
+} on PdfException {
+  // The message is for developers and can contain a path or an address: do not show or log it unchecked.
+  showError('Could not open the PDF.');
 }
 ```
 

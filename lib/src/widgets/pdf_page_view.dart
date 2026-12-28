@@ -27,6 +27,8 @@ class PdfPageView extends StatefulWidget {
     required this.searchColor,
     required this.currentSearchColor,
     required this.onLinkTap,
+    this.enableTextSelection = true,
+    this.onTap,
     this.onDoubleTapZoom,
     this.onImage,
   });
@@ -44,6 +46,12 @@ class PdfPageView extends StatefulWidget {
   final Color searchColor;
   final Color currentSearchColor;
   final ValueChanged<PdfLink> onLinkTap;
+
+  /// When false, gestures select no text. Saved highlights and links can still be tapped.
+  final bool enableTextSelection;
+
+  /// Called for a tap that had no other effect, with its global position and its position on the page (0..1).
+  final void Function(Offset globalPosition, Offset pagePosition)? onTap;
 
   /// Called with the global position of a double tap. When null, a double tap selects a word.
   final ValueChanged<Offset>? onDoubleTapZoom;
@@ -145,14 +153,16 @@ class _PdfPageViewState extends State<PdfPageView> {
     Uint8List? image;
     try {
       image = await widget.document.renderPage(widget.page, width: widget.pixelWidth);
-    } on Object {
-      // Shown as a broken image.
-      image = null;
+    } on Object catch (error, stack) {
+      if (mounted && request == _imageRequest) {
+        reportPdfError(error, stack, 'while rendering page ${widget.page}');
+      }
     }
     if (mounted && request == _imageRequest) {
       setState(() {
+        // A page that was shown before stays readable when only the sharper image failed.
         _image = image ?? _image;
-        _imageFailed = image == null;
+        _imageFailed = _image == null;
       });
       if (image != null) {
         widget.onImage?.call(image);
@@ -184,12 +194,16 @@ class _PdfPageViewState extends State<PdfPageView> {
         return;
       }
     }
+    final bool hadSelection = widget.controller.selection != null || widget.controller.activeHighlightId != null;
     widget.controller.clearSelection();
     for (final PdfLink link in _links) {
       if (link.rect.contains(point)) {
         widget.onLinkTap(link);
         return;
       }
+    }
+    if (!hadSelection) {
+      widget.onTap?.call(details.globalPosition, point);
     }
   }
 
@@ -311,13 +325,16 @@ class _PdfPageViewState extends State<PdfPageView> {
     );
   }
 
+  bool get _usesDoubleTap => widget.enableTextSelection || widget.onDoubleTapZoom != null;
+
   Widget _content(Uint8List image) => GestureDetector(
     behavior: HitTestBehavior.opaque,
     onTapUp: _onTapUp,
-    onDoubleTapDown: (TapDownDetails details) => _lastTap = details,
-    onDoubleTap: _onDoubleTap,
-    onLongPressStart: _onLongPressStart,
-    onLongPressMoveUpdate: _onLongPressMoveUpdate,
+    // Either callback makes a single tap wait for a second one, so both are left out when there is no use for it.
+    onDoubleTapDown: _usesDoubleTap ? (TapDownDetails details) => _lastTap = details : null,
+    onDoubleTap: _usesDoubleTap ? _onDoubleTap : null,
+    onLongPressStart: widget.enableTextSelection ? _onLongPressStart : null,
+    onLongPressMoveUpdate: widget.enableTextSelection ? _onLongPressMoveUpdate : null,
     child: ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[widget.controller, widget.controller.searcher, widget.document]),
       builder: (BuildContext context, Widget? child) {
@@ -359,14 +376,18 @@ class _PdfPageViewState extends State<PdfPageView> {
     return SizedBox.fromSize(
       key: _pageKey,
       size: widget.size,
-      child: _imageFailed
-          ? const Center(child: Icon(Icons.broken_image_outlined))
-          : image == null
-          ? const ColoredBox(
-              color: Colors.white,
-              child: Center(child: CircularProgressIndicator()),
-            )
-          : _content(image),
+      child: image != null
+          ? _content(image)
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: widget.onTap == null ? null : _onTapUp,
+              child: _imageFailed
+                  ? const Center(child: Icon(Icons.broken_image_outlined))
+                  : const ColoredBox(
+                      color: Colors.white,
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+            ),
     );
   }
 }

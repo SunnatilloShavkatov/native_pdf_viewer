@@ -36,6 +36,8 @@ class PdfLoader extends StatefulWidget {
     this.builder,
     this.loadingBuilder,
     this.errorBuilder,
+    this.onLoaded,
+    this.onError,
   }) : _source = url,
        _isAsset = false,
        bundle = null;
@@ -50,6 +52,8 @@ class PdfLoader extends StatefulWidget {
     this.builder,
     this.loadingBuilder,
     this.errorBuilder,
+    this.onLoaded,
+    this.onError,
   }) : _source = path,
        _isAsset = false,
        headers = const <String, String>{},
@@ -68,6 +72,8 @@ class PdfLoader extends StatefulWidget {
     this.builder,
     this.loadingBuilder,
     this.errorBuilder,
+    this.onLoaded,
+    this.onError,
   }) : _source = assetName,
        _isAsset = true,
        headers = const <String, String>{},
@@ -84,6 +90,8 @@ class PdfLoader extends StatefulWidget {
     this.builder,
     this.loadingBuilder,
     this.errorBuilder,
+    this.onLoaded,
+    this.onError,
   }) : _source = bytes,
        _isAsset = false,
        headers = const <String, String>{},
@@ -95,19 +103,28 @@ class PdfLoader extends StatefulWidget {
   final Object _source;
   final bool _isAsset;
 
-  /// Used by [PdfLoader.url] only.
+  /// HTTP headers of the download. Used by [PdfLoader.url] only.
   final Map<String, String> headers;
+
+  /// Longest wait for the server to answer or to send more. Defaults to 30 seconds. Used by [PdfLoader.url] only.
   final Duration timeout;
+
+  /// Largest download. Defaults to 200 MB. Used by [PdfLoader.url] only.
   final int maxBytes;
 
-  /// Used by [PdfLoader.asset] only.
+  /// Where the asset is read from. Defaults to `rootBundle`. Used by [PdfLoader.asset] only.
   final AssetBundle? bundle;
 
+  /// Password of a protected PDF. Without it, or with a wrong one, the opening fails with a `PdfPasswordException`.
   final String? password;
+
+  /// Keeps text layers, highlights and bookmarks between launches. Defaults to [NoPdfCache], which keeps nothing.
   final PdfCache cache;
+
+  /// Name of the document in [cache]. See [PdfDocument.openUrl] and the others for the default.
   final String? cacheKey;
 
-  /// Defaults to a [PdfView] with its default options.
+  /// Builds the view of the open document. Defaults to a [PdfView] with its default options.
   final PdfDocumentWidgetBuilder? builder;
 
   /// Defaults to a centered progress indicator.
@@ -116,6 +133,17 @@ class PdfLoader extends StatefulWidget {
   /// Defaults to an icon with a retry button. Pass one to tell the user what went wrong, or to ask for a password on a
   /// `PdfPasswordException`.
   final PdfErrorWidgetBuilder? errorBuilder;
+
+  /// Called once for every document that opened, also after a retry. It runs after the frame that builds the view, so a
+  /// controller given to a [PdfView] in [builder] can navigate here. To start on another page, `PdfView.initialPage` is
+  /// better: the first page does not show up before.
+  ///
+  /// The loader still owns the document: do not dispose it.
+  final ValueChanged<PdfDocument>? onLoaded;
+
+  /// Called once for every opening that failed, usually with a `PdfException`. [errorBuilder] shows the failure to the
+  /// user. The error can contain a file path or an address, so do not log it unchecked.
+  final void Function(Object error, StackTrace stackTrace)? onError;
 
   Future<PdfDocument> _open() => switch (_source) {
     final Uri url => PdfDocument.openUrl(
@@ -180,18 +208,27 @@ class _PdfLoaderState extends State<PdfLoader> {
 
   Future<void> _open() async {
     final int opening = ++_opening;
+    final PdfDocument document;
     try {
-      final PdfDocument document = await widget._open();
-      if (!mounted || opening != _opening) {
-        document.dispose();
-        return;
-      }
-      setState(() => _document = document);
-    } on Object catch (error) {
+      document = await widget._open();
+    } on Object catch (error, stack) {
       if (mounted && opening == _opening) {
         setState(() => _error = error);
+        widget.onError?.call(error, stack);
       }
+      return;
     }
+    if (!mounted || opening != _opening) {
+      document.dispose();
+      return;
+    }
+    setState(() => _document = document);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // The build could have replaced the document or removed the loader.
+      if (mounted && identical(document, _document)) {
+        widget.onLoaded?.call(document);
+      }
+    });
   }
 
   void _retry() {

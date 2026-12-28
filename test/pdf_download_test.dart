@@ -67,6 +67,13 @@ void main() {
     await expectLater(PdfDocument.openUrl(url), _failsWith('connection failed'));
   });
 
+  test('a header that is not valid fails without its value', () async {
+    await expectLater(
+      PdfDocument.openUrl(url, headers: <String, String>{'authorization': 'Bearer secret\n'}),
+      _failsWith('a header is not valid'),
+    );
+  });
+
   test('only http and https addresses are downloaded', () async {
     for (final String address in <String>['file:///etc/hosts?secret', 'ftp://example.com/a.pdf?secret', 'a.pdf']) {
       await expectLater(PdfDocument.openUrl(Uri.parse(address)), _failsWith('http or https'));

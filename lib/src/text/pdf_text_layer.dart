@@ -5,25 +5,34 @@ import 'package:flutter/foundation.dart';
 
 /// One glyph and its box, normalized to the page (0..1, top-left origin).
 class PdfChar {
+  /// Creates a glyph.
   const new(this.char, this.box);
 
+  /// Text of the glyph. Can be more than one character for a ligature, or empty.
   final String char;
+
+  /// Box on the page. Empty when the glyph has no visible place.
   final Rect box;
 }
 
 /// Glyph boxes for one page, in reading order as produced by the native text extractor.
 class PdfTextLayer {
+  /// Creates a layer of [chars].
   new(this.chars);
 
+  /// Parses the JSON array the native side returns.
   factory fromJson(String json) {
     final List<dynamic> items = jsonDecode(json) as List<dynamic>;
     return PdfTextLayer(<PdfChar>[for (final dynamic item in items) _parse(item as List<dynamic>)]);
   }
 
+  /// A layer without text, like the one of a scanned page.
   static final PdfTextLayer empty = PdfTextLayer(const <PdfChar>[]);
 
+  /// The glyphs in reading order. Selections and search matches are indexes into this list.
   final List<PdfChar> chars;
 
+  /// True when the page has no text that can be selected.
   bool get isEmpty => chars.isEmpty;
 
   /// Index of the glyph under [point] (normalized). When none contains it, the nearest glyph within [tolerance].

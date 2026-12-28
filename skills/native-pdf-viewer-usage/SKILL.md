@@ -47,7 +47,8 @@ PdfLoader.url(uri, errorBuilder: (context, error, retry) => MyError(onRetry: ret
 ```
 
 Also `PdfLoader.file(path)`, `PdfLoader.asset(name)` and `PdfLoader.bytes(bytes)`. Pass `builder` to configure the
-`PdfView`. Never dispose the document it gives you.
+`PdfView`, `onLoaded` to react once to an open document, and `onError` to report a failure. Never dispose the document it
+gives you.
 
 ## Complete page
 
@@ -162,6 +163,15 @@ await controller.copySelection(); // false when nothing is selected
 final PdfHighlight? highlight = await controller.highlightSelection(color: 0xFFFFEB3B);
 if (highlight != null) await document.removeHighlight(highlight.id);
 final List<PdfHighlight> saved = document.highlights;
+```
+
+```dart
+PdfView(
+  document: document,
+  onTap: (details) => toggleBars(), // not for links, highlights, or a tap that clears the selection
+  labels: const PdfViewLabels(copy: 'Nusxalash'), // toolbar texts; English by default
+  enableTextSelection: false, // for a view without selection; not a protection of the content
+)
 ```
 
 ## Read like a book

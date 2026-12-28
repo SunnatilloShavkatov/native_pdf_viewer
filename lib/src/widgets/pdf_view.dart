@@ -16,7 +16,9 @@ import 'package:native_pdf_viewer/src/widgets/pdf_page_view.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_pages.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_scroll_head.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_single_pages.dart';
+import 'package:native_pdf_viewer/src/widgets/pdf_tap_details.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_toolbars.dart';
+import 'package:native_pdf_viewer/src/widgets/pdf_view_labels.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_viewport.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_zoom.dart';
 
@@ -41,6 +43,7 @@ enum PdfLayoutMode {
 /// PdfView(document: document, controller: controller)
 /// ```
 class PdfView extends StatefulWidget {
+  /// Creates a view of an open [document]. The view does not dispose it.
   const new({
     super.key,
     required this.document,
@@ -53,6 +56,7 @@ class PdfView extends StatefulWidget {
     this.initialZoom = pdfMinZoom,
     this.maxZoom = pdfMaxZoom,
     this.doubleTapToZoom = false,
+    this.enableTextSelection = true,
     this.showScrollHead = true,
     this.pageSpacing = 12,
     this.highlightColor = const Color(0xFFFFEB3B),
@@ -60,53 +64,82 @@ class PdfView extends StatefulWidget {
     this.searchColor = const Color(0xFFFFC107),
     this.currentSearchColor = const Color(0xFFFF5722),
     this.backgroundColor = const Color(0xFFE0E0E0),
+    this.labels = const PdfViewLabels(),
     this.onPageChanged,
     this.onZoomChanged,
     this.onSelectionChanged,
     this.onLinkTap,
+    this.onTap,
   }) : assert(initialPage >= 0, 'initialPage is zero-based'),
        assert(maxZoom >= pdfMinZoom, 'maxZoom must be at least 1');
 
+  /// The PDF to show. Open one with [PdfDocument.openFile] and the like, or let a `PdfLoader` do it.
   final PdfDocument document;
 
   /// Optional. Pass one to navigate, zoom, search, or use the selection from outside the widget.
   final PdfViewController? controller;
+
+  /// How the pages are arranged. Defaults to [PdfLayoutMode.continuous].
   final PdfLayoutMode layoutMode;
 
   /// Recolors the pages, everything drawn on them and [backgroundColor]. Toolbars follow the app's theme instead.
+  /// Defaults to [PdfPageTheme.light].
   final PdfPageTheme pageTheme;
 
   /// Hides the empty margins of the pages, so the text is larger. A page with something in its margins shows them.
+  /// Defaults to false.
   final bool cropMargins;
+
+  /// Direction in which the pages follow each other. Defaults to [Axis.vertical].
   final Axis scrollDirection;
 
-  /// Zero-based page and zoom shown first. Later changes have an effect only together with a new [document].
+  /// Zero-based page shown first. Defaults to 0. A later change has an effect only together with a new [document].
   final int initialPage;
+
+  /// Zoom at the start. Defaults to 1. A later change has an effect only together with a new [document].
   final double initialZoom;
 
-  /// Largest zoom. The smallest is 1, where the page fits the view.
+  /// Largest zoom. Defaults to 4. The smallest is 1, where the page fits the view.
   final double maxZoom;
 
   /// Makes a double tap zoom in and out instead of selecting a word. A long press still selects.
+  /// Defaults to false.
   final bool doubleTapToZoom;
 
-  /// Shows a draggable page indicator while the document scrolls.
+  /// Lets the user select text with a long press or a double tap, and then copy or highlight it. Defaults to true.
+  ///
+  /// When false, saved highlights are still shown and can be tapped to delete them, and [controller] can still select.
+  /// This is not a protection of the content: the app can read the text either way.
+  final bool enableTextSelection;
+
+  /// Shows a draggable page indicator while the document scrolls. Defaults to true.
   final bool showScrollHead;
 
-  /// Gap between pages in [PdfLayoutMode.continuous].
+  /// Gap between pages in [PdfLayoutMode.continuous], in logical pixels. Defaults to 12.
   final double pageSpacing;
 
-  /// Color used by the toolbar's highlight action.
+  /// Color used by the toolbar's highlight action. Defaults to yellow.
   final Color highlightColor;
+
+  /// Color of the selected text and its handles. Defaults to blue.
   final Color selectionColor;
 
-  /// Colors of the search matches and of the one shown now.
+  /// Color of the search matches. Defaults to amber.
   final Color searchColor;
+
+  /// Color of the search match shown now. Defaults to deep orange.
   final Color currentSearchColor;
+
+  /// Color behind the pages, before [pageTheme] recolors it. Defaults to light grey.
   final Color backgroundColor;
 
-  /// Called with the zero-based page.
+  /// Texts of the toolbars, for example in the language of the app. Defaults to English.
+  final PdfViewLabels labels;
+
+  /// Called with the zero-based page when another one is in the middle of the view.
   final ValueChanged<int>? onPageChanged;
+
+  /// Called with the zoom while it changes, so many times during a pinch.
   final ValueChanged<double>? onZoomChanged;
 
   /// Called with the selected text, or null when the selection is cleared.
@@ -116,6 +149,16 @@ class PdfView extends StatefulWidget {
   /// the PDF, so check it (and ask the user) before opening. Links with other schemes are ignored. Links inside the
   /// document are followed without this callback.
   final ValueChanged<Uri>? onLinkTap;
+
+  /// Called for a tap that had no other effect, for example to show or hide the bars of a reader.
+  ///
+  /// A tap on a link or a saved highlight, and one that clears the selection or stops moving pages, are not reported. While a double tap
+  /// selects a word or zooms, the call waits a moment to see if a second tap follows.
+  ///
+  /// ```dart
+  /// PdfView(document: document, onTap: (details) => setState(() => _showBars = !_showBars))
+  /// ```
+  final ValueChanged<PdfTapDetails>? onTap;
 
   @override
   State<PdfView> createState() => _PdfViewState();
@@ -153,6 +196,13 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
 
   final Map<int, Offset> _pointers = <int, Offset>{};
   bool _isPinching = false;
+
+  /// True when the gesture that is going on, or the last one, was more than a tap: it had a second finger or stopped
+  /// the pages. The recognizers of the pages do not see that.
+  bool _isTapBlocked = false;
+
+  /// True while the event that stopped the pages is handled.
+  bool _hasJustStopped = false;
   double _pinchStartDistance = 0;
   double _pinchStartZoom = pdfMinZoom;
   Offset _pinchCenter = Offset.zero;
@@ -205,6 +255,14 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
     }
     if (documentChanged || oldWidget.controller != widget.controller) {
       _attach();
+    }
+    if (oldWidget.enableTextSelection && !widget.enableTextSelection) {
+      // Listeners must not rebuild while the view builds.
+      scheduleMicrotask(() {
+        if (mounted && _controller.selection != null) {
+          _controller.clearSelection();
+        }
+      });
     }
   }
 
@@ -388,11 +446,10 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
   List<int> pagesWith(int page) => _pagesKey.currentState?.pagesWith(page) ?? <int>[page];
 
   void _onDoubleTapZoom(Offset globalPosition) {
-    final RenderBox? box = _viewKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null) {
+    final Offset? at = _inView(globalPosition);
+    if (at == null) {
       return;
     }
-    final Offset at = box.globalToLocal(globalPosition);
     final Tween<double> zoom = Tween<double>(
       begin: _zoom,
       end: _zoom > pdfMinZoom ? pdfMinZoom : _clampZoom(_doubleTapZoom),
@@ -412,15 +469,46 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
     }
   }
 
+  Offset? _inView(Offset globalPosition) =>
+      (_viewKey.currentContext?.findRenderObject() as RenderBox?)?.globalToLocal(globalPosition);
+
+  void _onPageTap(int page, Offset globalPosition, Offset pagePosition) {
+    if (_isTapBlocked) {
+      return;
+    }
+    if (_inView(globalPosition) case final Offset at) {
+      widget.onTap?.call(PdfTapDetails(localPosition: at, page: page, pagePosition: pagePosition));
+    }
+  }
+
+  /// A tap beside the pages. On a page, the gestures of the page win, but moving pages get none.
+  void _onOutsideTap(TapUpDetails details) {
+    if (_isTapBlocked) {
+      return;
+    }
+    if (_controller.selection != null || _controller.activeHighlightId != null) {
+      _controller.clearSelection();
+    } else if (_inView(details.globalPosition) case final Offset at) {
+      widget.onTap?.call(PdfTapDetails(localPosition: at));
+    }
+  }
+
   void _onPointerDown(PointerDownEvent event) {
     _pointers[event.pointer] = event.localPosition;
+    // The scroll view hears about the finger first and has already stopped.
+    _isTapBlocked = _pointers.length > 1 || _hasJustStopped || (_pagesKey.currentState?.isScrolling ?? false);
     if (_pointers.length == 2) {
       _zoomAnimation.stop();
-      _pinchStartDistance = _spread();
-      _pinchStartZoom = _zoom;
-      _pinchCenter = _center();
+      _startPinch();
       setState(() => _isPinching = true);
     }
+  }
+
+  /// Measures from the two fingers that are down now.
+  void _startPinch() {
+    _pinchStartDistance = _spread();
+    _pinchStartZoom = _zoom;
+    _pinchCenter = _center();
   }
 
   void _onPointerMove(PointerMoveEvent event) {
@@ -447,6 +535,9 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
     if (_isPinching && _pointers.length < 2) {
       _isPinching = false;
       _settleZoom();
+    } else if (_isPinching && _pointers.length == 2) {
+      // A third finger left. The two that stay can be other ones, so the zoom must not jump to their distance.
+      _startPinch();
     }
     _cropIfWaiting();
   }
@@ -458,6 +549,8 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
   }
 
   bool _onScrollEnd(ScrollEndNotification _) {
+    _hasJustStopped = true;
+    scheduleMicrotask(() => _hasJustStopped = false);
     if (_isCropWaiting) {
       // The scroll position still counts as moving here, and the view may be in layout.
       scheduleMicrotask(_cropIfWaiting);
@@ -501,6 +594,8 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
         searchColor: widget.searchColor,
         currentSearchColor: widget.currentSearchColor,
         onLinkTap: _onLinkTap,
+        enableTextSelection: widget.enableTextSelection,
+        onTap: widget.onTap == null ? null : (Offset global, Offset point) => _onPageTap(page, global, point),
         onDoubleTapZoom: widget.doubleTapToZoom ? _onDoubleTapZoom : null,
         onImage: onImage,
       );
@@ -569,12 +664,14 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
       child: Center(
         child: highlightId != null
             ? PdfHighlightToolbar(
+                labels: widget.labels,
                 onDelete: () async {
                   await controller.deleteActiveHighlight();
                 },
                 onClose: controller.clearSelection,
               )
             : PdfSelectionToolbar(
+                labels: widget.labels,
                 onCopy: controller.copySelection,
                 onHighlight: () async {
                   await controller.highlightSelection(color: widget.highlightColor.toARGB32());
@@ -605,7 +702,11 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
           onPointerCancel: _onPointerEnd,
           child: NotificationListener<ScrollEndNotification>(
             onNotification: _onScrollEnd,
-            child: LayoutBuilder(builder: _pages),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: widget.onTap == null ? null : _onOutsideTap,
+              child: LayoutBuilder(builder: _pages),
+            ),
           ),
         ),
       ),
