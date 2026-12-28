@@ -16,7 +16,11 @@ typedef PdfiumOpened = ({int id, Float64List sizes});
 /// Everything that touches PDFium. It lives in one isolate, because PDFium is not thread safe.
 class PdfiumWorker {
   new(DynamicLibrary library) : _pdfium = PdfiumBindings(library) {
-    _pdfium.initLibrary();
+    _pdfium
+      ..initLibrary()
+      // Finds the function now. On Windows looking it up resets the error that it returns, so when the first document
+      // needs a password that would be reported as a broken file.
+      ..getLastError();
   }
 
   final PdfiumBindings _pdfium;
