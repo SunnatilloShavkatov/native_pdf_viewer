@@ -249,8 +249,7 @@ final PdfDocument document = await PdfDocument.openUrl(uri, cache: cache, cacheK
 
 - `openUrl` uses the URL as the cache key and `openAsset` `asset:` with the asset name. Pass a new `cacheKey` when the content changes.
 - For a signed URL, always pass a stable `cacheKey`; the default would store the URL with its signature on disk.
-- Keep `cacheKey` under 240 bytes in UTF-8 (240 ASCII letters, about 120 Cyrillic ones). A longer key, also a long default
-  URL or path, loses its data and can make the whole `HivePdfCache` unreadable. Pass a short ASCII key instead.
+- `cacheKey` can have any length: `HivePdfCache` stores a key too long for Hive as its SHA-256 hash.
 - An own cache class implements `PdfCache`, or `PdfBookmarkCache` to keep bookmarks as well.
 - The cache is not encrypted. Do not pass one for confidential documents. Documents opened with a password never use it.
 - On logout, remove the views, wait for `WidgetsBinding.instance.endOfFrame`, dispose the open documents, and then call

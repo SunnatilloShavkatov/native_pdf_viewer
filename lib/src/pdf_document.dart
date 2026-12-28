@@ -295,7 +295,8 @@ class PdfDocument extends ChangeNotifier {
       if (!_closed) {
         _layers[page] = layer;
       }
-      if (cached == null) {
+      // After dispose the app may have cleared the cache, for example on logout.
+      if (cached == null && !_closed) {
         unawaited(_writeCachedLayer(page, json));
       }
       return layer;

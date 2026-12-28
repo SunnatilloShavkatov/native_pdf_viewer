@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -21,6 +22,22 @@ class _BrokenCache implements PdfCache {
   @override
   Future<void> writeHighlights(String documentKey, List<PdfHighlight> highlights) =>
       Future<void>.error(StateError('write'));
+}
+
+/// Remembers the pages whose text was written.
+class _RecordingCache extends NoPdfCache {
+  final List<int> written = <int>[];
+
+  @override
+  Future<void> writeTextLayer(String documentKey, int page, String json) async => written.add(page);
+}
+
+/// Reads the text of a page only when [text] completes.
+class _SlowPdfNative extends FakePdfNative {
+  final Completer<String> text = Completer<String>();
+
+  @override
+  Future<String> textLayer(int docId, int page) => text.future;
 }
 
 PdfHighlight _highlight(String id) =>
@@ -54,5 +71,28 @@ void main() {
 
     expect(layer.isEmpty, isTrue);
     expect(reported, isNotEmpty);
+  });
+
+  test('text read after dispose is not written to the cache', () async {
+    final _SlowPdfNative native = PdfNative.instance = _SlowPdfNative();
+    final _RecordingCache cache = _RecordingCache();
+    final PdfDocument document = await PdfDocument.openBytes(Uint8List.fromList(<int>[1]), cache: cache);
+
+    final Future<PdfTextLayer> layer = document.textLayer(0);
+    await pumpEventQueue();
+    document.dispose();
+    native.text.complete('[]');
+    await layer;
+
+    expect(cache.written, isEmpty);
+  });
+
+  test('text read from an open document is written to the cache', () async {
+    final _RecordingCache cache = _RecordingCache();
+    final PdfDocument document = await PdfDocument.openBytes(Uint8List.fromList(<int>[1]), cache: cache);
+
+    await document.textLayer(1);
+
+    expect(cache.written, <int>[1]);
   });
 }

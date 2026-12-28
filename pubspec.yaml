@@ -1,7 +1,7 @@
 name: native_pdf_viewer
 description: "PDF viewer with native rendering (PdfRenderer and PDFBox on Android, PDFKit on iOS), search, outline, links, zoom, text selection, highlights and password support."
-version: 0.5.0
 homepage: https://github.com/SunnatilloShavkatov/native_pdf_viewer
+version: 0.5.0
 repository: https://github.com/SunnatilloShavkatov/native_pdf_viewer
 issue_tracker: https://github.com/SunnatilloShavkatov/native_pdf_viewer/issues
 topics:
@@ -19,6 +19,7 @@ dependencies:
   flutter:
     sdk: flutter
   jni: ^1.3.0
+  crypto: ^3.0.8
   hive_ce: ^2.27.0
   objective_c: ^9.6.4
   material_ui: ^1.14.0

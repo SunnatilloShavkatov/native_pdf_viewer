@@ -2,8 +2,11 @@
 
 * README and agent skill are rewritten for AI coding agents: facts, units, defaults, ownership and thrown errors. The skill has new references: `api.md` with the whole public API, and `book-reader.md` with a complete reader page.
 * Install the skill with `dart run skills@ get --package native_pdf_viewer --all`.
-* Dartdoc says what each member throws and when it returns null. It also tells to keep a `cacheKey` for `HivePdfCache` under 240 bytes in UTF-8, because the data of a longer key is lost.
-* The Dart and native API do not change.
+* Dartdoc says what each member throws and when it returns null.
+* `HivePdfCache` keeps the data of a `cacheKey` of any length. Before, highlights, bookmarks and text under a key over 255 bytes in UTF-8, for example a long URL or a Cyrillic path, were lost when the document was opened again.
+* `HivePdfCache.open` opens a cache again that such a key made unreadable. Only the entries with a broken key are removed.
+* A document that is disposed while it reads a page no longer writes the text of the page to the cache.
+* The Dart and native API do not change. New dependency: `crypto`.
 
 ## 0.4.0
 

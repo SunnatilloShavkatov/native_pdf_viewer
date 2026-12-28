@@ -340,7 +340,7 @@ final PdfDocument document = await PdfDocument.openUrl(uri, cache: cache, cacheK
 - The cache also keeps extracted text. It does not keep the last page, the PDF file, or page images.
 - The data is not encrypted. Do not pass a cache for confidential documents.
 - The default `cacheKey` is the path, size and time of a file, a fingerprint of bytes, `asset:` with the asset name, or the full URL. Pass your own when the content behind an asset name or a URL changes, and always for a signed URL.
-- Keep `cacheKey` under 240 bytes in UTF-8: 240 ASCII letters, or about 120 Cyrillic ones. A longer key, also a long default URL or path, loses its data and can make the whole `HivePdfCache` unreadable. Pass a short ASCII key instead.
+- `cacheKey` can have any length: `HivePdfCache` stores a key too long for Hive (over 255 bytes in UTF-8) as its SHA-256 hash.
 - On logout, remove the views, dispose the open documents, and then call `cache.clear()`.
 - `HivePdfCache.open` calls `Hive.init(path)`. If the app uses `hive_ce` itself, pass the same directory.
 - For your own storage implement `PdfCache`, or `PdfBookmarkCache` to keep bookmarks too. See [`references/api.md`](skills/native-pdf-viewer-usage/references/api.md#cache).

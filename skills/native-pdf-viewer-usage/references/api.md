@@ -309,21 +309,20 @@ Default `cacheKey`:
 
 | Opened with | Default key                                              | Pass your own when                                                   |
 |-------------|----------------------------------------------------------|----------------------------------------------------------------------|
-| `openFile`  | path, size and modification time                         | the path changes between launches, or is longer than 240 bytes       |
+| `openFile`  | path, size and modification time                         | the path changes between launches                                    |
 | `openBytes` | length and a fingerprint of the first and last 64 KB     | you have a stable id                                                 |
 | `openAsset` | `asset:` and the asset name                              | an app update changes the asset                                      |
-| `openUrl`   | the full URL with its query                              | the URL is signed, is longer than 240 bytes, or its content changes |
+| `openUrl`   | the full URL with its query                              | the URL is signed, or its content changes                            |
 
 - Write `implements PdfCache`, not `extends`. A miss returns null or an empty list. An error thrown by a cache is reported to
   `FlutterError.reportError` and does not reach the app.
-- `HivePdfCache` keeps keys of at most 255 bytes in UTF-8, and the page number is added to yours. Data under a longer key
-  cannot be read back, and a key that is cut inside a non-ASCII character can stop the whole cache from opening again. Keep
-  `cacheKey` under 240 bytes; for a long path or URL pass a short ASCII key.
+- `cacheKey` can have any length. `HivePdfCache` stores a key over 255 bytes in UTF-8, with the page number added for a
+  text layer, as its SHA-256 hash. A shorter key is stored as it is.
 - `HivePdfCache.open` calls `Hive.init(path)`. If the app uses `hive_ce` itself, pass the same directory. Later calls return the
   first instance and ignore `path`.
 - The data is not encrypted: it holds the text of the pages.
 - Dispose open documents before `clear()`. An open one writes its highlights and bookmarks back on its next change,
-  and a text extraction that is still running can write its page after `clear()`.
+  and saves the text of the pages it reads.
 
 ## Exceptions
 
