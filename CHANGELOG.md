@@ -1,3 +1,15 @@
+## 0.4.0
+
+* `PdfView.onTap` reports taps on and beside the pages with `PdfTapDetails`, for example to show or hide the bars of a reader.
+* `PdfView.enableTextSelection: false` turns off text selection. `PdfView.labels` translates the tooltips of the toolbars with `PdfViewLabels`.
+* `PdfLoader.onLoaded` and `onError` report how opening a document ended.
+* A page that cannot be rendered is reported to `FlutterError`. When only a sharper image fails, the page keeps the one it has.
+* Zooming no longer jumps when a third finger replaces one of a pinch.
+* A download header that is not valid throws a `PdfException` that does not contain its value.
+* Android: a Flutter engine that ends no longer closes the documents of another one, running out of memory while opening a document is reported instead of ending the app, and temporary copies left by a killed app are deleted at the next start.
+* iOS: page sizes are read once when a document opens, and a closed document is released off the main thread.
+* All public members are documented. README: a guide for apps that use `syncfusion_flutter_pdfviewer`.
+
 ## 0.3.0
 
 * `PdfLoader` shows a PDF with one widget: `PdfLoader.url`, `file`, `asset` or `bytes`. It opens the document, shows progress or an error with a retry button, and disposes the document. `builder`, `loadingBuilder` and `errorBuilder` change what is shown.

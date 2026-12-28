@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'native_pdf_viewer'
-  s.version          = '0.3.0'
+  s.version          = '0.4.0'
   s.summary          = 'Native PDF rendering, text layer and selection for Flutter.'
   s.description      = <<-DESC
 Renders PDF pages with PDFKit and exposes per-character text boxes to Dart through FFI.
