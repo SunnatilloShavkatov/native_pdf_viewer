@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository. `CLAUDE.md` imports th
 
 ## Project
 
-`native_pdf_viewer` is a Flutter **plugin** (v0.4.0) that renders PDFs natively and adds text selection, copy, highlights, and optional caching.
+`native_pdf_viewer` is a Flutter **plugin** (v0.5.0) that renders PDFs natively and adds text selection, copy, highlights, and optional caching.
 
 - Android: `PdfRenderer` for pages, PDFBox (`com.tom-roush:pdfbox-android`) for text, bridged with **JNI** (`package:jni`). Package `uz.plugin.native_pdf_viewer`, minSdk 24.
 - iOS: PDFKit, bridged with **FFI** (`package:objective_c`). Min iOS 15.0.
@@ -28,6 +28,7 @@ Public API is exported from `lib/native_pdf_viewer.dart`. Everything under `lib/
 | `ios/native_pdf_viewer/Sources/`                       | Swift plugin and API; `native_pdf_viewer_c/` holds the C header and Objective-C wrapper.  |
 | `tool/`                                                | Binding generators: `ffigen.dart` (iOS), `jnigen.dart` (Android).                         |
 | `example/`                                             | Demo app; `example/assets/sample.pdf`.                                                    |
+| `skills/`                                              | Agent skill and API reference shipped with the package. See [Docs](#docs).                |
 | `test/`                                                | Unit tests for the text layer and selection controller.                                   |
 
 ## Commands
@@ -60,6 +61,24 @@ dart run tool/jnigen.dart                # Android: from compiled Kotlin
 8. **Tests.** Add or update tests in `test/` for any change to selection, text layers, highlights, or the cache. Pure Dart logic should be testable without a device.
 9. **Don't bump versions or the changelog** unless the task is a release. `CHANGELOG.md` currently has a placeholder entry; if you add a real entry, keep it short.
 10. **Do not publish `CLAUDE.md`/`AGENTS.md`.** They are listed in `.pubignore`; keep it that way.
+
+## Docs
+
+The readers of the docs are coding agents in apps that use the package. They read them from the published package, through the Dart MCP server (`read_package_uris`, `lsp` hover) or as an installed skill.
+
+| File                                                        | Holds                                                             |
+|-------------------------------------------------------------|-------------------------------------------------------------------|
+| `README.md`                                                 | Facts, rules, one sample per task, `PdfView` options, errors.      |
+| `skills/native-pdf-viewer-usage/SKILL.md`                   | Rules, a complete page, recipes, mistakes to avoid.                |
+| `skills/native-pdf-viewer-usage/references/api.md`          | Every public signature, default, precondition and thrown error.    |
+| `skills/native-pdf-viewer-usage/references/book-reader.md`  | A complete book reader page.                                       |
+| Dartdoc in `lib/`                                           | The same facts per member: what it throws, when it returns null.   |
+
+- A change of the public API or its behavior changes all of these in the same commit.
+- State facts, not benefits: units, ranges, defaults, ownership, thrown types, what is not supported.
+- Samples must compile. Use `package:material_ui/material_ui.dart`, and never show `src/` imports.
+- Do not refer to files that `.pubignore` leaves out; link to the repository instead.
+- Keep `README.md` under 30 KB and `SKILL.md` under 500 lines, so that a tool returns them whole.
 
 ## Before you finish
 

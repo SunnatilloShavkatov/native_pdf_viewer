@@ -130,8 +130,11 @@ class PdfLoader extends StatefulWidget {
   /// Defaults to a centered progress indicator.
   final WidgetBuilder? loadingBuilder;
 
-  /// Defaults to an icon with a retry button. Pass one to tell the user what went wrong, or to ask for a password on a
-  /// `PdfPasswordException`.
+  /// Defaults to an icon with a retry button, which needs a `MaterialApp` of `package:material_ui`: always pass a
+  /// builder in an app that uses `package:flutter/material.dart`.
+  ///
+  /// The error is usually a `PdfException`, but can be any object. For a `PdfPasswordException` ask the user and
+  /// rebuild the loader with [password]; `retry` alone repeats the same attempt.
   final PdfErrorWidgetBuilder? errorBuilder;
 
   /// Called once for every document that opened, also after a retry. It runs after the frame that builds the view, so a

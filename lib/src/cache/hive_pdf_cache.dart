@@ -12,6 +12,10 @@ import 'package:native_pdf_viewer/src/highlight/pdf_highlight.dart';
 /// ```dart
 /// final cache = await HivePdfCache.open(path: appDocsDir.path);
 /// ```
+///
+/// The data is not encrypted. Keep `PdfDocument.cacheKey` under 240 bytes in UTF-8, about 120 Cyrillic
+/// letters: Hive cuts longer keys, so their data is lost, and a key cut inside a character can stop the cache from
+/// opening.
 class HivePdfCache implements PdfBookmarkCache {
   new _(this._textLayers, this._highlights, this._bookmarks);
 
@@ -23,7 +27,8 @@ class HivePdfCache implements PdfBookmarkCache {
   static Future<HivePdfCache>? _opening;
 
   /// Initializes Hive at [path] and opens the boxes. Safe to call repeatedly; the boxes open once,
-  /// so later calls return the first instance regardless of [path].
+  /// so later calls return the first instance regardless of [path]. An app that uses hive_ce itself should pass its own
+  /// Hive directory, because this sets the default one.
   static Future<HivePdfCache> open({required String path}) => _opening ??= _open(path).onError(_forgetFailedOpen);
 
   /// A failed open must not stay cached: the next call retries.
@@ -106,7 +111,8 @@ class HivePdfCache implements PdfBookmarkCache {
     return _enqueue(() => _bookmarks.put(documentKey, json));
   }
 
-  /// Removes all cached text layers, highlights and bookmarks.
+  /// Removes all cached text layers, highlights and bookmarks. Dispose open documents first: an open one saves its
+  /// highlights and bookmarks again on its next change.
   Future<void> clear() => _enqueue(() async {
     await _textLayers.clear();
     await _highlights.clear();

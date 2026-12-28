@@ -58,48 +58,53 @@ class PdfViewController extends ChangeNotifier {
   double _zoom = 1;
   bool _disposed = false;
 
-  /// Text search in the attached document.
+  /// Text search in the attached document. Has its own listeners. The controller disposes it.
   late final PdfTextSearcher searcher = PdfTextSearcher(
     document: () => _document,
     startPage: () => _currentPage,
     onShow: (PdfTextMatch match) => unawaited(_showMatch(match)),
   );
 
-  /// True while a `PdfView` uses this controller. Navigation and zoom need one.
+  /// True while a `PdfView` uses this controller. When false, [jumpToPage], [goTo] and [setZoom] throw [StateError],
+  /// and [nextPage] and [previousPage] return false. Listeners are not notified when a view goes away.
   bool get isAttached => _viewport != null;
 
-  /// Pages of the attached document, or 0.
+  /// Pages of the document shown last, or 0 before the first `PdfView`.
   int get pageCount => _document?.pageCount ?? 0;
 
-  /// The page in the middle of the view. With two pages side by side the left one, or the page that was asked for, and
-  /// at the end of the document the last one.
+  /// The zero-based page the user looks at: the first of the most visible ones, or the one that was asked for. With two
+  /// pages side by side the left one, or the page that was asked for, and at the end of the document the last one.
   int get currentPage => _currentPage;
 
   /// The [currentPage], together with the page beside it when two pages are shown.
   List<int> get currentPages => _currentPages;
 
-  /// Current zoom. At 1 the page fits the view.
+  /// Current zoom. At 1 the page fits the view; in a vertical continuous list its width does.
   double get zoom => _zoom;
 
-  /// Shows [page]. Throws [RangeError] when the document has no such page.
+  /// Shows the zero-based [page]. Throws [RangeError] when the document has no such page and [StateError] when not
+  /// [isAttached]. For the page shown first use `PdfView.initialPage`.
   void jumpToPage(int page, {bool animate = false}) => goTo(PdfDestination(page: page), animate: animate);
 
-  /// Shows the target of a bookmark or an internal link. Throws [RangeError] when the document has no such page.
+  /// Shows the target of an outline item or an internal link. Throws [RangeError] when the document has no such page
+  /// and [StateError] when not [isAttached].
   void goTo(PdfDestination destination, {bool animate = false}) {
     final PdfViewport viewport = _requireViewport();
     RangeError.checkValueInInterval(destination.page, 0, pageCount - 1, 'page');
     viewport.reveal(destination.page, y: destination.top, animate: animate);
   }
 
-  /// Shows the next page, or the next two when they are side by side. Returns false at the end.
+  /// Shows the next page, or the next two when they are side by side. Returns false at the end and when
+  /// not [isAttached]. Animated by default, unlike [jumpToPage].
   bool nextPage({bool animate = true}) => _step(1, animate);
 
-  /// Shows the previous page, or the previous two when they are side by side. Returns false at the start.
+  /// Shows the previous page, or the previous two when they are side by side. Returns false at the
+  /// start and when not [isAttached].
   bool previousPage({bool animate = true}) => _step(-1, animate);
 
   bool _step(int delta, bool animate) => _viewport?.turn(delta, animate: animate) ?? false;
 
-  /// Zooms around the middle of the view. Clamped to the range the `PdfView` allows.
+  /// Zooms around the middle of the view. Clamped to 1..`PdfView.maxZoom`. Throws [StateError] when not [isAttached].
   void setZoom(double zoom) => _requireViewport().zoomTo(zoom);
 
   PdfViewport _requireViewport() => _viewport ?? (throw StateError('The controller is not attached to a PdfView.'));
@@ -266,6 +271,9 @@ class PdfViewController extends ChangeNotifier {
   }
 
   /// Saves the selection as a highlight and clears the selection. Returns null when nothing is selected.
+  ///
+  /// Removes the highlights it overlaps. [color] is ARGB, for example `myColor.toARGB32()`; `PdfView.highlightColor` is
+  /// only for the built-in toolbar.
   Future<PdfHighlight?> highlightSelection({int color = 0xFFFFEB3B}) async {
     final PdfSelection? s = _selection;
     final PdfTextLayer? layer = _layer;
@@ -292,7 +300,8 @@ class PdfViewController extends ChangeNotifier {
     return highlight;
   }
 
-  /// Deletes the highlight picked with [selectHighlight]. Returns false when none is picked.
+  /// Deletes the highlight in [activeHighlightId], picked by a tap or with [selectHighlight]. Returns false when none
+  /// is picked. To delete one by its id use `PdfDocument.removeHighlight`.
   Future<bool> deleteActiveHighlight() async {
     final String? id = _activeHighlightId;
     final PdfDocument? document = _document;

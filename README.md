@@ -5,65 +5,77 @@
 
 # native_pdf_viewer
 
-A Flutter PDF viewer with native rendering, navigation, zoom, text search, text selection, copy, and highlights.
+A Flutter PDF viewer for Android and iOS with native rendering: navigation, zoom, text search, text selection, highlights, bookmarks, links, table of contents, password-protected files, and book reading modes.
 
-- **Android:** pages rendered with `PdfRenderer`, text extracted with PDFBox (`com.tom-roush:pdfbox-android`), bridged via JNI (`jni`).
-- **iOS:** pages rendered and text extracted with PDFKit, bridged via FFI (`objective_c`).
-- **Caching:** optional text layer and highlight persistence with `hive_ce`.
+```dart
+import 'package:native_pdf_viewer/native_pdf_viewer.dart';
 
-## Features
+PdfLoader.url(Uri.parse('https://example.com/a.pdf')) // a widget: opens, shows and disposes the PDF
+```
 
-- Open PDFs from a file path, bytes, a Flutter asset, or a URL.
-- Open password-protected PDFs.
-- Show a PDF with one widget that handles loading, errors and disposal.
-- Scroll continuously or page by page, vertically or horizontally.
-- Go to a page or bookmark, zoom from code, and drag the page indicator to move fast.
-- Read like a book: two pages side by side in landscape, hidden margins, and light, sepia, night or black colors.
-- Bookmark pages.
-- Search the whole document, with match case and whole word options.
-- Read the outline (table of contents) and follow links.
-- Select text with a double tap or a long press, and copy it.
-- Create highlights, select them, and delete them.
-- React to taps, translate the toolbars, or turn text selection off.
-- Cache extracted text and highlights between app launches (optional).
+This README is written for coding agents as well as people: facts and rules first, then one sample per task. Exact signatures, defaults and errors of the whole public API are in [`references/api.md`](skills/native-pdf-viewer-usage/references/api.md). See [Use with AI agents](#use-with-ai-agents) for the skill and the MCP server.
 
-## Requirements
+## Facts
 
-| Platform | Minimum              |
-|----------|----------------------|
-| Flutter  | 3.47.0               |
-| Dart     | 3.13.0               |
-| Android  | API 24 (Android 7.0) |
-| iOS      | 15.0                 |
+| Question       | Answer                                                                                                                                                     |
+|----------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Platforms      | Android API 24+ and iOS 15.0+. An app that imports the package does not compile for the web. On macOS, Windows and Linux no document opens (`UnsupportedError`). |
+| SDK            | Flutter 3.47.0+, Dart 3.13.0+                                                                                                                              |
+| Import         | `package:native_pdf_viewer/native_pdf_viewer.dart` only. Never import `package:native_pdf_viewer/src/...`.                                                   |
+| Engine         | Android: `PdfRenderer` for pages, PDFBox for text. iOS: PDFKit.                                                                                              |
+| iOS build      | Swift Package Manager, which Flutter uses by default. No CocoaPods support.                                                                                  |
+| Page numbers   | Zero-based everywhere. Show `page + 1` to the user.                                                                                                          |
+| Zoom           | 1 to `maxZoom`. At 1 the page fits the view; in a vertical continuous list its width does.                                                                    |
+| Saved data     | Nothing by default. Pass a `cache` to keep highlights and bookmarks.                                                                                         |
+| PDF file       | Never changed. Highlights and bookmarks are kept beside it.                                                                                                  |
+| Not supported  | Form filling, sticky notes, signatures, writing into the PDF, printing, OCR of scanned pages.                                                                |
 
-On iOS the package needs Swift Package Manager, which Flutter uses by default. It does not support CocoaPods.
-
-## Installation
+## Install
 
 ```bash
 flutter pub add native_pdf_viewer material_ui
 ```
 
-To open a PDF from a URL on Android, add the internet permission to `android/app/src/main/AndroidManifest.xml`. The plugin does not add it:
+- `openUrl` and `PdfLoader.url` on Android need this line in `android/app/src/main/AndroidManifest.xml`. The plugin does not add it:
 
-```xml
-<uses-permission android:name="android.permission.INTERNET"/>
-```
+  ```xml
+  <uses-permission android:name="android.permission.INTERNET"/>
+  ```
 
-## Usage
+- Assets must be listed under `flutter: assets:` in `pubspec.yaml`.
+- The package uses Material from `package:material_ui/material_ui.dart`, and so do the samples. In an app that still uses `package:flutter/material.dart` the viewer works, with two differences: always pass `errorBuilder` to `PdfLoader`, because its default error view needs the other `MaterialApp`, and the toolbars stay light in a dark app unless `PdfView` is wrapped in a [`Theme` of material_ui](skills/native-pdf-viewer-usage/SKILL.md#apps-that-use-packagefluttermaterialdart).
 
-### Show a PDF in one line
+## Rules
 
-`PdfLoader` opens the PDF, shows progress or an error with a retry button, and disposes the document:
+1. Whoever opens a `PdfDocument` disposes it, exactly once. `PdfView` never does. `PdfLoader` disposes its own, so never dispose the document it gives you.
+2. Open in `initState` or a state holder, never in `build`. If the widget is gone when the document arrives, dispose the document.
+3. Create a `PdfViewController` once, use it for one visible `PdfView`, and dispose it. Do not dispose `controller.searcher`.
+4. `jumpToPage`, `goTo`, `setZoom` and `searcher.search` throw `StateError` until a `PdfView` uses the controller (`controller.isAttached`). For the start use `initialPage` and `initialZoom`.
+5. Give `PdfView` a bounded size, for example `Scaffold.body`, `Expanded` or `SizedBox`.
+6. Catch `PdfPasswordException` before `PdfException`; it is a subclass.
+7. A PDF is untrusted input. Show the address from `onLinkTap` and ask the user before opening it.
+8. Never log passwords, `headers`, page text, or `PdfException.message`, which can contain a path or an address.
+
+## Choose an entry point
+
+| You need                                                       | Use                                                                 |
+|----------------------------------------------------------------|---------------------------------------------------------------------|
+| Only show a PDF                                                | [`PdfLoader`](#show-a-pdf)                                          |
+| Navigate, zoom or search from your own buttons                 | `PdfLoader` with a `builder`, and a [`PdfViewController`](#navigate-and-zoom) |
+| The document outside the widget, or in several widgets         | [`PdfDocument.open...`](#open-the-document-yourself) and `PdfView`  |
+| Page images, text, outline or search without showing the PDF   | [`PdfDocument`](#use-a-document-without-a-view) alone               |
+| Keep highlights and bookmarks between launches                 | [`HivePdfCache`](#keep-highlights-and-bookmarks)                    |
+
+## Show a PDF
 
 ```dart
 PdfLoader.url(Uri.parse('https://example.com/a.pdf'))
-PdfLoader.file(path)
+PdfLoader.file(path) // a file system path, not a file:// or content:// URI
 PdfLoader.asset('assets/sample.pdf')
 PdfLoader.bytes(bytes) // keep the same list between builds
 ```
 
-Each takes the options of the matching `PdfDocument.open` method, and builders to change what is shown:
+Change what is shown with builders:
 
 ```dart
 PdfLoader.url(
@@ -72,37 +84,60 @@ PdfLoader.url(
   loadingBuilder: (context) => const MyProgress(),
   errorBuilder: (context, error, retry) => MyError(onRetry: retry),
   onLoaded: (document) => debugPrint('${document.pageCount} pages'),
-  // The message can contain a path or an address, so only the type is logged.
   onError: (error, stackTrace) => debugPrint('PDF did not open: ${error.runtimeType}'),
 )
 ```
 
-The loader owns the document: do not dispose it in `builder`. Another source, `password` or `cacheKey` opens the document again.
+Another source, `password` or `cacheKey` opens the document again. Other changed parameters do not.
 
-### Show a PDF with your own state
+## Open the document yourself
 
 ```dart
 import 'package:material_ui/material_ui.dart';
 import 'package:native_pdf_viewer/native_pdf_viewer.dart';
 
-class ReaderPage extends StatefulWidget {
-  const ReaderPage({super.key});
+class PdfPage extends StatefulWidget {
+  const PdfPage({super.key, required this.path});
+
+  final String path;
 
   @override
-  State<ReaderPage> createState() => _ReaderPageState();
+  State<PdfPage> createState() => _PdfPageState();
 }
 
-class _ReaderPageState extends State<ReaderPage> {
+class _PdfPageState extends State<PdfPage> {
   final PdfViewController _controller = PdfViewController();
   PdfDocument? _document;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    PdfDocument.openAsset('assets/sample.pdf').then((doc) {
-      if (!mounted) return doc.dispose(); // the page was closed while the PDF was opening
-      setState(() => _document = doc);
-    });
+    _open();
+  }
+
+  Future<void> _open() async {
+    try {
+      final PdfDocument document = await PdfDocument.openFile(widget.path);
+      if (!mounted) {
+        document.dispose(); // the page was closed while the PDF was opening
+        return;
+      }
+      setState(() => _document = document);
+    } on PdfPasswordException {
+      _fail('This PDF needs a password.');
+    } on PdfException {
+      _fail('Could not open the PDF.');
+    } on Object {
+      _fail('Could not open the PDF.'); // for example an asset that is not declared, or another platform
+      rethrow;
+    }
+  }
+
+  void _fail(String message) {
+    if (mounted) {
+      setState(() => _error = message);
+    }
   }
 
   @override
@@ -114,114 +149,107 @@ class _ReaderPageState extends State<ReaderPage> {
 
   @override
   Widget build(BuildContext context) {
-    final document = _document;
-    if (document == null) return const Center(child: CircularProgressIndicator());
-    return PdfView(document: document, controller: _controller);
+    final PdfDocument? document = _document;
+    final String? error = _error;
+    return Scaffold(
+      appBar: AppBar(title: const Text('PDF')),
+      body: error != null
+          ? Center(child: Text(error))
+          : document == null
+          ? const Center(child: CircularProgressIndicator())
+          : PdfView(document: document, controller: _controller),
+    );
   }
 }
 ```
 
-### Open a document
+| Source        | Call                                                                               |
+|---------------|------------------------------------------------------------------------------------|
+| File path     | `PdfDocument.openFile(path)`                                                       |
+| Bytes         | `PdfDocument.openBytes(bytes)`                                                     |
+| Flutter asset | `PdfDocument.openAsset('assets/sample.pdf')`                                       |
+| HTTP(S)       | `PdfDocument.openUrl(uri, headers: headers, timeout: timeout, maxBytes: maxBytes)` |
 
-```dart
-// From a file on disk
-final doc = await PdfDocument.openFile('/path/to/file.pdf');
+All four also take `password`, `cache` and `cacheKey`. `openUrl` stops when the server is silent for `timeout` (30 seconds) or the file is larger than `maxBytes` (200 MB).
 
-// From bytes already in memory
-final doc = await PdfDocument.openBytes(bytes, cacheKey: 'invoice-42');
-
-// From a bundled asset (declare it under `assets:` in your pubspec)
-final doc = await PdfDocument.openAsset('assets/sample.pdf');
-
-// Downloaded over HTTP(S)
-final doc = await PdfDocument.openUrl(Uri.parse('https://example.com/a.pdf'));
-```
-
-Always call `document.dispose()` when you are done with it. `PdfLoader` does it for you.
-
-`openUrl` stops after `timeout` (30 seconds) or `maxBytes` (200 MB); both can be changed.
-
-### Password-protected PDFs
-
-Every `open` method takes a `password`. Without the right one it throws `PdfPasswordException`:
+## Open a password-protected PDF
 
 ```dart
 try {
-  doc = await PdfDocument.openFile(path, password: password);
+  document = await PdfDocument.openFile(path, password: password); // null for the first attempt, never ''
 } on PdfPasswordException catch (e) {
-  // Ask the user again. e.isWrongPassword is false when no password was given.
+  // Ask the user and open again. e.isWrongPassword is false when no password was given.
 }
 ```
 
-A document opened with a password is never written to the cache, so its text and highlights are not kept on disk.
+With `PdfLoader`, check for `PdfPasswordException` in `errorBuilder` and rebuild the loader with `password`. `retry` alone repeats the same attempt. `openUrl` downloads the file again for every attempt.
 
-### Navigate and zoom
+A document opened with a password never uses the cache.
 
-Pages are zero-based. The controller works once a `PdfView` uses it (`controller.isAttached`).
+## Navigate and zoom
 
 ```dart
-controller.jumpToPage(4);
+controller.jumpToPage(4); // the fifth page; RangeError when there is none
 controller.jumpToPage(4, animate: true);
 controller.nextPage(); // false on the last page
 controller.previousPage();
-controller.setZoom(2); // 1 fits the page to the view
+controller.setZoom(2);
 
-controller.currentPage;
-controller.currentPages; // both pages when two are side by side
-controller.pageCount;
-controller.zoom;
+ListenableBuilder(
+  listenable: controller,
+  builder: (context, child) => Text('${controller.currentPage + 1} / ${controller.pageCount}'),
+)
 ```
 
-The controller notifies its listeners when these values change.
+`controller.currentPages` holds both pages when two are side by side.
 
-### Search
+## Search
 
 ```dart
 await controller.searcher.search('invoice', caseSensitive: false, wholeWord: false);
-controller.searcher.next();
+controller.searcher.next(); // wraps around
 controller.searcher.previous();
 controller.searcher.clear();
 ```
 
-`searcher` is a `ChangeNotifier`: listen to it to show `currentIndex`, `matchCount` and `isSearching`. A search stops at 10,000 matches (`isTruncated`). The different apostrophes of Uzbek text (`o‘`, `o'`) match each other.
+`searcher` is a `ChangeNotifier` of its own: listen to it, not to the controller, to show `matchCount`, `currentIndex` (-1 when none) and `isSearching`. The label is `'${searcher.currentIndex + 1} / ${searcher.matchCount}'`. A search stops at 10,000 matches (`isTruncated`). The different apostrophes of Uzbek text (`o‘`, `o'`) match each other.
 
-### Outline and links
+## Table of contents and links
 
 ```dart
-final List<PdfOutlineItem> outline = await document.outline();
-final PdfDestination? target = outline.first.destination;
+final List<PdfOutlineItem> outline = await document.outline(); // empty when the PDF has none
+final PdfDestination? target = outline.firstOrNull?.destination; // null for an item without a target in this PDF
 if (target != null) controller.goTo(target);
 ```
 
-Links inside the document are followed on tap. Web, mail and phone links are only reported, never opened:
+Links inside the document are followed on tap. Web, mail and phone links are only reported:
 
 ```dart
 PdfView(
   document: document,
   onLinkTap: (Uri uri) {
-    // The address comes from the PDF: show it and ask before opening it, for example with url_launcher.
+    // Show the address and ask before opening it, for example with url_launcher.
   },
 )
 ```
 
 Links with any other scheme, such as `javascript:` or `file:`, are ignored.
 
-### Copy and highlight
+## Copy and highlight
+
+The user selects with a long press or a double tap, and the built-in toolbar copies and highlights. From code:
 
 ```dart
-final controller = PdfViewController();
-
-// Pass the same controller to PdfView, then act on the selection:
 final String? text = controller.selectedText;
-await controller.copySelection();
+await controller.copySelection(); // false when nothing is selected
 final PdfHighlight? highlight = await controller.highlightSelection(color: 0xFFFFEB3B);
-await controller.deleteActiveHighlight();
-controller.clearSelection();
+await controller.deleteActiveHighlight(); // the one the user tapped
+
+final List<PdfHighlight> all = document.highlights; // the document notifies its listeners about changes
+await document.removeHighlight(all.first.id);
 ```
 
-Highlights are stored on the `PdfDocument`. Read them with `document.highlights` or `document.highlightsForPage(page)`, add with `addHighlight`, and remove with `removeHighlight(id)`. The document notifies its listeners when they change.
-
-To show a PDF without selection, set `enableTextSelection: false`. Saved highlights stay visible. This is not a protection of the content.
+`highlightSelection` replaces highlights that overlap the new one. `enableTextSelection: false` turns selection off; this is not a protection of the content.
 
 The toolbars are in English. Translate them with `labels`:
 
@@ -239,23 +267,20 @@ PdfView(
 )
 ```
 
-### React to taps
-
-`onTap` is called for a tap that had no other effect, so not on a link or a highlight, and not when the tap clears a selection:
+## React to taps
 
 ```dart
 PdfView(
   document: document,
   onTap: (details) {
+    // Not called for a link, a highlight, or a tap that clears a selection.
     // details.page is null beside the pages; details.pagePosition is 0..1 on the page.
     setState(() => _showBars = !_showBars);
   },
 )
 ```
 
-### Read like a book
-
-`PdfView` has what a book reader needs: page turning, two pages side by side, reading colors, hidden margins, and bookmarks. The options work together and can change at any time; the reader keeps their place.
+## Read like a book
 
 ```dart
 PdfView(
@@ -263,12 +288,12 @@ PdfView(
   controller: controller,
   layoutMode: PdfLayoutMode.spread,
   scrollDirection: Axis.horizontal,
-  cropMargins: true,
+  cropMargins: true, // hides the empty margins, so the text is larger
   pageTheme: PdfPageTheme.sepia,
+  initialPage: lastPage, // the app saves it from onPageChanged
+  onPageChanged: savePage,
 )
 ```
-
-#### Choose how pages turn
 
 | `layoutMode` | What the reader sees                                                                    | Good for                        |
 |--------------|-----------------------------------------------------------------------------------------|---------------------------------|
@@ -276,187 +301,51 @@ PdfView(
 | `single`     | One page at a time, turned with a swipe.                                                | Books on a phone                |
 | `spread`     | Two pages when the view is wider than tall, otherwise one. The first page stands alone. | Books on a tablet, or landscape |
 
-Set `scrollDirection: Axis.horizontal` to turn pages sideways, as in a paper book; the default is vertical. `controller.nextPage()` and `previousPage()` move by two pages in an open spread.
-
-#### Choose the colors
-
 | `pageTheme` | Look                                                    |
 |-------------|---------------------------------------------------------|
 | `light`     | The colors of the document.                             |
 | `sepia`     | Warm paper.                                             |
-| `night`     | Light text on dark grey paper.                          |
-| `black`     | Light text on black paper, saves power on OLED screens. |
+| `night`     | Light text on dark grey paper. Inverts pictures too.    |
+| `black`     | Light text on black paper, for OLED screens. Inverts pictures too. |
 
-A switch is instant, because the pages are recolored on screen and not rendered again. The theme also recolors highlights and `backgroundColor`, but not your app bar or the viewer's toolbars: those follow the app's `Theme`. `night` and `black` invert pictures too.
+Use `pageTheme` for a night mode, not a `ColorFiltered` around the view. It does not change the app bar; the viewer's toolbars follow the `Theme` of `package:material_ui`.
 
-#### Make the text larger
-
-`cropMargins: true` hides the empty margins. The viewer looks at a few pages to find the margins they share, so the pages may grow a moment after the document opens. A page with something in its margins, such as a note, still shows it.
-
-#### Bookmark pages
+Bookmarks of the reader, not to be confused with `document.outline()`:
 
 ```dart
-await document.toggleBookmark(controller.currentPage); // adds or removes
-document.isBookmarked(4);
-document.bookmarkedPages; // zero-based, in page order
+await document.toggleBookmark(controller.currentPage);
+final bool marked = controller.currentPages.any(document.isBookmarked); // two pages in a spread
+final List<int> pages = document.bookmarkedPages;
 ```
 
-The document notifies its listeners when bookmarks change. These are the reader's own bookmarks; the table of contents of the file is `document.outline()`.
+A complete page with bookmarks, contents and night mode: [`references/book-reader.md`](skills/native-pdf-viewer-usage/references/book-reader.md). A full reader app: [`example/lib/`](example/lib/).
 
-In a spread, `controller.currentPages` holds both visible pages. Use it to show whether one of them is bookmarked:
+## Use a document without a view
 
 ```dart
-final bool marked = controller.currentPages.any(document.isBookmarked);
+final PdfTextLayer layer = await document.textLayer(page);
+final String text = layer.isEmpty ? '' : layer.textBetween(0, layer.chars.length - 1); // empty for a scanned page
+
+final Uint8List jpeg = await document.renderPage(page, width: 300); // physical pixels
+final List<PdfTextMatch> matches = await document.searchPage(page, 'invoice');
 ```
 
-#### Continue where the reader stopped
-
-| What                     | Who keeps it                                                                                           |
-|--------------------------|--------------------------------------------------------------------------------------------------------|
-| Bookmarks and highlights | The package, when you open the document [with a cache](#persist-text-layers-highlights-and-bookmarks). |
-| Last page                | Your app: save the page from `onPageChanged` and pass it back as `initialPage`.                        |
-| Layout, colors, margins  | Your app, with its other settings.                                                                     |
-
-Without a cache, or in a document opened with a password, bookmarks and highlights last until the document is closed.
-
-#### A complete book page
-
-It continues on the last page and has bookmarks, contents and a night mode. Whoever opened the document disposes it.
+## Keep highlights and bookmarks
 
 ```dart
-import 'package:material_ui/material_ui.dart';
-import 'package:native_pdf_viewer/native_pdf_viewer.dart';
-
-class BookPage extends StatefulWidget {
-  const BookPage({super.key, required this.document, required this.lastPage, required this.onPageChanged});
-
-  final PdfDocument document;
-  final int lastPage; // the page you saved, or 0
-  final ValueChanged<int> onPageChanged; // save the page here
-
-  @override
-  State<BookPage> createState() => _BookPageState();
-}
-
-class _BookPageState extends State<BookPage> {
-  final PdfViewController _controller = PdfViewController();
-  bool _night = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _toggleBookmark() async {
-    final List<int> marked = _controller.currentPages.where(widget.document.isBookmarked).toList();
-    for (final int page in marked.isEmpty ? <int>[_controller.currentPage] : marked) {
-      await widget.document.toggleBookmark(page);
-    }
-  }
-
-  Future<void> _showContents() async {
-    final List<PdfOutlineItem> outline = await widget.document.outline();
-    if (!mounted) return;
-    final PdfDestination? target = await showModalBottomSheet<PdfDestination>(
-      context: context,
-      builder: (BuildContext context) => ListView(
-        children: <Widget>[
-          for (final int page in widget.document.bookmarkedPages)
-            ListTile(
-              leading: const Icon(Icons.bookmark),
-              title: Text('Page ${page + 1}'),
-              onTap: () => Navigator.pop(context, PdfDestination(page: page)),
-            ),
-          // Top level only; item.children holds the chapters below it.
-          for (final PdfOutlineItem item in outline)
-            ListTile(
-              title: Text(item.title),
-              enabled: item.destination != null,
-              onTap: () => Navigator.pop(context, item.destination),
-            ),
-        ],
-      ),
-    );
-    if (target != null && mounted) _controller.goTo(target);
-  }
-
-  @override
-  Widget build(BuildContext context) => Theme(
-    data: _night ? ThemeData.dark() : ThemeData.light(), // the bars around the page
-    child: Scaffold(
-      appBar: AppBar(
-        title: ListenableBuilder(
-          listenable: _controller,
-          builder: (BuildContext context, Widget? child) =>
-              Text('${_controller.currentPage + 1} / ${widget.document.pageCount}'),
-        ),
-        actions: <Widget>[
-          ListenableBuilder(
-            listenable: Listenable.merge(<Listenable>[_controller, widget.document]),
-            builder: (BuildContext context, Widget? child) => IconButton(
-              tooltip: 'Bookmark',
-              icon: Icon(
-                _controller.currentPages.any(widget.document.isBookmarked) ? Icons.bookmark : Icons.bookmark_border,
-              ),
-              onPressed: _toggleBookmark,
-            ),
-          ),
-          IconButton(tooltip: 'Contents', icon: const Icon(Icons.toc), onPressed: _showContents),
-          IconButton(
-            tooltip: 'Night mode',
-            icon: const Icon(Icons.dark_mode),
-            onPressed: () => setState(() => _night = !_night),
-          ),
-        ],
-      ),
-      body: PdfView(
-        document: widget.document,
-        controller: _controller,
-        layoutMode: PdfLayoutMode.spread,
-        scrollDirection: Axis.horizontal,
-        cropMargins: true,
-        pageTheme: _night ? PdfPageTheme.night : PdfPageTheme.light,
-        initialPage: widget.lastPage,
-        onPageChanged: widget.onPageChanged,
-      ),
-    ),
-  );
-}
+final HivePdfCache cache = await HivePdfCache.open(path: directory.path); // private directory, for example from path_provider
+final PdfDocument document = await PdfDocument.openUrl(uri, cache: cache, cacheKey: 'contract-42-v3');
 ```
 
-The [example app](example/) is a full book reader. It adds a library with reading progress, page turning with a tap at the edge, bars that hide, a page slider, and search.
+- The cache also keeps extracted text. It does not keep the last page, the PDF file, or page images.
+- The data is not encrypted. Do not pass a cache for confidential documents.
+- The default `cacheKey` is the path, size and time of a file, a fingerprint of bytes, `asset:` with the asset name, or the full URL. Pass your own when the content behind an asset name or a URL changes, and always for a signed URL.
+- Keep `cacheKey` under 240 bytes in UTF-8: 240 ASCII letters, or about 120 Cyrillic ones. A longer key, also a long default URL or path, loses its data and can make the whole `HivePdfCache` unreadable. Pass a short ASCII key instead.
+- On logout, remove the views, dispose the open documents, and then call `cache.clear()`.
+- `HivePdfCache.open` calls `Hive.init(path)`. If the app uses `hive_ce` itself, pass the same directory.
+- For your own storage implement `PdfCache`, or `PdfBookmarkCache` to keep bookmarks too. See [`references/api.md`](skills/native-pdf-viewer-usage/references/api.md#cache).
 
-### Persist text layers, highlights and bookmarks
-
-```dart
-final cache = await HivePdfCache.open(path: appDocsDir.path);
-final doc = await PdfDocument.openUrl(url, cache: cache);
-```
-
-Without a cache argument the default `NoPdfCache` is used, so nothing is persisted.
-
-To use your own storage, implement `PdfCache`:
-
-```dart
-abstract class PdfCache {
-  Future<String?> readTextLayer(String documentKey, int page);
-  Future<void> writeTextLayer(String documentKey, int page, String json);
-  Future<List<PdfHighlight>> readHighlights(String documentKey);
-  Future<void> writeHighlights(String documentKey, List<PdfHighlight> highlights);
-}
-```
-
-To keep bookmarks too, implement `PdfBookmarkCache`, which adds `readBookmarks` and `writeBookmarks`.
-
-The cache key decides when cached data is reused:
-
-- `openFile`: defaults to path + file size + modification time, so an edited file gets a fresh cache.
-- `openBytes` / `openAsset` / `openUrl`: default to a fingerprint of the length and the first and last 64 KB, the asset name, or the URL. If the content behind a URL changes, pass a new `cacheKey` to avoid stale highlights.
-
-### Widget options
-
-`PdfView` accepts:
+## PdfView options
 
 | Parameter             | Default         | Purpose                                                                                                             |
 |-----------------------|-----------------|---------------------------------------------------------------------------------------------------------------------|
@@ -479,58 +368,70 @@ The cache key decides when cached data is reused:
 | `currentSearchColor`  | deep orange     | Color of the match shown now.                                                                                       |
 | `backgroundColor`     | light grey      | Background behind the pages.                                                                                        |
 | `labels`              | English         | Texts of the toolbars.                                                                                              |
-| `onPageChanged`       | none            | Called with the zero-based page.                                                                                    |
-| `onZoomChanged`       | none            | Called with the zoom.                                                                                               |
+| `onPageChanged`       | none            | Called with the zero-based page. Not called for `initialPage`.                                                      |
+| `onZoomChanged`       | none            | Called with the zoom, many times during a pinch.                                                                    |
 | `onSelectionChanged`  | none            | Called with the selected text, or null when it is cleared.                                                          |
 | `onLinkTap`           | none            | Called with the address of a tapped web, mail or phone link.                                                        |
 | `onTap`               | none            | Called with the page and position of a tap that had no other effect.                                                |
 
-### Coming from syncfusion_flutter_pdfviewer
+## Errors
+
+| Thrown                 | When                                                                                          | What to do                                    |
+|------------------------|-----------------------------------------------------------------------------------------------|-----------------------------------------------|
+| `PdfPasswordException` | A password is missing (`isWrongPassword` is false) or wrong (true).                           | Ask the user, open again with `password`.     |
+| `PdfException`         | The PDF cannot be opened, downloaded, rendered or read.                                       | Show your own text and offer to try again.    |
+| `FlutterError`         | `openAsset` with an asset that is not declared.                                               | Fix `pubspec.yaml`.                           |
+| `UnsupportedError`     | A document is opened on macOS, Windows, Linux, or in `flutter test`. `openUrl` downloads first, so in a test it throws `PdfException`. | Run on Android or iOS. In tests replace the widget that shows the PDF. |
+| `StateError`           | The document is disposed, or the controller has no `PdfView`.                                 | Fix the order of the calls.                   |
+| `RangeError`           | A page that does not exist in `jumpToPage`, `goTo` or `toggleBookmark`.                       | Check `pageCount`; pages are zero-based.      |
+
+Failures inside an open `PdfView` are reported to `FlutterError.reportError` and not thrown.
+
+## Coming from syncfusion_flutter_pdfviewer
 
 **Pages are zero-based here** and one-based there: `jumpToPage(5)` shows the sixth page.
 
-| Syncfusion                                      | Here                                                             |
-|-------------------------------------------------|------------------------------------------------------------------|
-| `SfPdfViewer.network` / `asset` / `file`        | `PdfLoader.url` / `asset` / `file`                               |
-| `SfPdfViewer.memory`                            | `PdfLoader.bytes`                                                |
-| `PdfViewerController`                           | `PdfViewController`                                              |
-| `pageNumber`, `initialPageNumber`               | `currentPage`, `initialPage`                                     |
-| `zoomLevel`                                     | `zoom`, `setZoom`                                                |
-| `searchText`, `nextInstance`                    | `searcher.search`, `searcher.next`                               |
-| `pageLayoutMode`                                | `layoutMode`                                                     |
-| `enableDoubleTapZooming`, on by default         | `doubleTapToZoom`, off by default                                |
-| `onDocumentLoaded`, `onDocumentLoadFailed`      | `PdfLoader.onLoaded`, `PdfLoader.onError`                        |
-| `onTap`                                         | `onTap`                                                          |
-| Form fields, sticky notes, saving into the PDF  | Not supported                                                    |
-
-## Error handling
-
-Failures are thrown as `PdfException`, for example when a URL download returns a non-200 status:
-
-```dart
-try {
-  final doc = await PdfDocument.openUrl(uri);
-} on PdfException {
-  // The message is for developers and can contain a path or an address: do not show or log it unchecked.
-  showError('Could not open the PDF.');
-}
-```
+| Syncfusion                                     | Here                                       |
+|------------------------------------------------|--------------------------------------------|
+| `SfPdfViewer.network` / `asset` / `file`       | `PdfLoader.url` / `asset` / `file`         |
+| `SfPdfViewer.memory`                           | `PdfLoader.bytes`                          |
+| `PdfViewerController`                          | `PdfViewController`                        |
+| `pageNumber`, `initialPageNumber`              | `currentPage`, `initialPage`               |
+| `zoomLevel`                                    | `zoom`, `setZoom`                          |
+| `searchText`, `nextInstance`                   | `searcher.search`, `searcher.next`         |
+| `pageLayoutMode`                               | `layoutMode`                               |
+| `enableDoubleTapZooming`, on by default        | `doubleTapToZoom`, off by default          |
+| `onDocumentLoaded`, `onDocumentLoadFailed`     | `PdfLoader.onLoaded`, `PdfLoader.onError`  |
+| `onTap`                                        | `onTap`                                    |
+| Form fields, sticky notes, saving into the PDF | Not supported                              |
 
 ## Use with AI agents
 
-The package ships an [agent skill](skills/native-pdf-viewer-usage/SKILL.md): rules, a complete page and common mistakes. In your app, install it for your coding agent (Claude Code, Cursor, Codex and others):
+The package ships an [agent skill](skills/native-pdf-viewer-usage/SKILL.md) with rules, a complete page, common mistakes and the API reference. Install it in your app for Claude Code, Cursor, Codex and others:
 
 ```bash
-dart run skills@ get
+dart run skills@ get --package native_pdf_viewer --all
 ```
 
-The [Dart MCP server](https://docs.flutter.dev/ai/mcp-server) comes with the Dart SDK and lets the agent read this package's docs and source, analyze the code, and run the app. For Claude Code:
+With `--package` and `--all` it does not ask which skills to install, so an agent can run it. Add `--agent claude` (or `cursor`, `codex`, `copilot`) when the project has no folder of that agent yet.
+
+The [Dart MCP server](https://docs.flutter.dev/ai/mcp-server) comes with the Dart SDK. Its `read_package_uris` tool reads the docs of the version the app uses:
+
+| URI                                                                                     | Contents                                             |
+|-----------------------------------------------------------------------------------------|------------------------------------------------------|
+| `package-root:native_pdf_viewer/skills/native-pdf-viewer-usage/SKILL.md`                | Rules, samples and mistakes to avoid. Read it first. |
+| `package-root:native_pdf_viewer/skills/native-pdf-viewer-usage/references/api.md`       | Every public signature, default and error.           |
+| `package-root:native_pdf_viewer/skills/native-pdf-viewer-usage/references/book-reader.md` | A complete book reader page.                       |
+| `package-root:native_pdf_viewer/CHANGELOG.md`                                           | Changes between versions.                            |
+| `package-root:native_pdf_viewer/example/lib/reader_page.dart`                           | The reader of the example app.                       |
+
+Add the server to Claude Code:
 
 ```bash
 claude mcp add dart -- dart mcp-server
 ```
 
-For Cursor (`.cursor/mcp.json`), Gemini CLI (`.gemini/settings.json`) and other clients that use the same format:
+Or to Cursor (`.cursor/mcp.json`), Gemini CLI (`.gemini/settings.json`) and other clients that use the same format:
 
 ```json
 {
@@ -543,47 +444,9 @@ For Cursor (`.cursor/mcp.json`), Gemini CLI (`.gemini/settings.json`) and other 
 }
 ```
 
-Then ask, for example: *"Add a PDF page with search using native_pdf_viewer."* Without the skill installed, point the agent to `package-root:native_pdf_viewer/skills/native-pdf-viewer-usage/SKILL.md`.
+## Contributing
 
-## Example
-
-The `example/` app is a small book reader with search, bookmarks, links, page modes, zoom, and a protected PDF:
-
-```bash
-cd example
-flutter run
-```
-
-## Development
-
-Native bindings are generated, not hand-written. Regenerate them only when the native API changes:
-
-| Output                                                                                                                  | Source                                                               | Command                                                                                                              |
-|-------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
-| `lib/src/bindings/pdf_viewer_darwin.g.dart` and `ios/native_pdf_viewer/Sources/native_pdf_viewer_c/pdf_viewer_darwin.m` | `ios/native_pdf_viewer/Sources/native_pdf_viewer_c/pdf_viewer_api.h` | `dart run tool/ffigen.dart`                                                                                          |
-| `lib/src/bindings/pdf_viewer_api.g.dart`                                                                                | Compiled Kotlin `PdfViewerApi`                                       | `cd example/android && ./gradlew :native_pdf_viewer:compileDebugKotlin && cd ../..` then `dart run tool/jnigen.dart` |
-
-Run tests and analysis:
-
-```bash
-flutter test
-dart analyze
-```
-
-Check the native side on a device or emulator:
-
-```bash
-cd example
-flutter test integration_test/native_test.dart
-```
-
-See [CLAUDE.md](CLAUDE.md) / [AGENTS.md](AGENTS.md) for contributor and AI-agent guidelines.
-
-## Known limitations
-
-- Text selection depends on the PDF containing extractable text; scanned pages without an OCR layer have no selectable text.
-- `PdfPageTheme.night` and `black` also invert the pictures on a page.
-- Rendered pages are kept in a small in-memory LRU (12 pages per document).
+The example app, the tests and the binding generators are in the [repository](https://github.com/SunnatilloShavkatov/native_pdf_viewer), not all of them in the published package. Start with [AGENTS.md](https://github.com/SunnatilloShavkatov/native_pdf_viewer/blob/main/AGENTS.md).
 
 ## License
 

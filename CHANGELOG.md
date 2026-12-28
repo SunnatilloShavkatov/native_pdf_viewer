@@ -1,3 +1,10 @@
+## 0.5.0
+
+* README and agent skill are rewritten for AI coding agents: facts, units, defaults, ownership and thrown errors. The skill has new references: `api.md` with the whole public API, and `book-reader.md` with a complete reader page.
+* Install the skill with `dart run skills@ get --package native_pdf_viewer --all`.
+* Dartdoc says what each member throws and when it returns null. It also tells to keep a `cacheKey` for `HivePdfCache` under 240 bytes in UTF-8, because the data of a longer key is lost.
+* The Dart and native API do not change.
+
 ## 0.4.0
 
 * `PdfView.onTap` reports taps on and beside the pages with `PdfTapDetails`, for example to show or hide the bars of a reader.

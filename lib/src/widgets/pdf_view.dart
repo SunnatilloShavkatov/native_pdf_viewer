@@ -37,7 +37,9 @@ enum PdfLayoutMode {
 
 /// Shows a [PdfDocument]. Text behaves like SelectableText: double tap or long press selects a word,
 /// drag the handles to adjust, and use the toolbar to copy, highlight, select all, or clear.
-/// Tap a saved highlight to delete it, or a link to follow it. Pinch to zoom.
+/// Tap a saved highlight to get a delete button, or a link to follow it. Pinch to zoom.
+///
+/// Fills its parent, so give it a bounded size. Does not dispose [document] or [controller].
 ///
 /// ```dart
 /// PdfView(document: document, controller: controller)
@@ -82,7 +84,8 @@ class PdfView extends StatefulWidget {
   /// How the pages are arranged. Defaults to [PdfLayoutMode.continuous].
   final PdfLayoutMode layoutMode;
 
-  /// Recolors the pages, everything drawn on them and [backgroundColor]. Toolbars follow the app's theme instead.
+  /// Recolors the pages, everything drawn on them and [backgroundColor]. Toolbars follow the `Theme` of
+  /// `package:material_ui` instead.
   /// Defaults to [PdfPageTheme.light].
   final PdfPageTheme pageTheme;
 
@@ -93,13 +96,15 @@ class PdfView extends StatefulWidget {
   /// Direction in which the pages follow each other. Defaults to [Axis.vertical].
   final Axis scrollDirection;
 
-  /// Zero-based page shown first. Defaults to 0. A later change has an effect only together with a new [document].
+  /// Zero-based page shown first, clamped to the last page. Defaults to 0. [onPageChanged] is not called for it. A
+  /// later change has an effect only together with a new [document]; use [PdfViewController.jumpToPage] to move.
   final int initialPage;
 
   /// Zoom at the start. Defaults to 1. A later change has an effect only together with a new [document].
   final double initialZoom;
 
-  /// Largest zoom. Defaults to 4. The smallest is 1, where the page fits the view.
+  /// Largest zoom. Defaults to 4. The smallest is 1, where the page fits the view, or its width in a vertical
+  /// [PdfLayoutMode.continuous] list.
   final double maxZoom;
 
   /// Makes a double tap zoom in and out instead of selecting a word. A long press still selects.
@@ -118,7 +123,8 @@ class PdfView extends StatefulWidget {
   /// Gap between pages in [PdfLayoutMode.continuous], in logical pixels. Defaults to 12.
   final double pageSpacing;
 
-  /// Color used by the toolbar's highlight action. Defaults to yellow.
+  /// Color used by the toolbar's highlight action. Defaults to yellow. [PdfViewController.highlightSelection] has its
+  /// own.
   final Color highlightColor;
 
   /// Color of the selected text and its handles. Defaults to blue.
@@ -130,13 +136,15 @@ class PdfView extends StatefulWidget {
   /// Color of the search match shown now. Defaults to deep orange.
   final Color currentSearchColor;
 
-  /// Color behind the pages, before [pageTheme] recolors it. Defaults to light grey.
+  /// Color behind the pages, before [pageTheme] recolors it. Not used with [PdfPageTheme.black]. Defaults to light
+  /// grey.
   final Color backgroundColor;
 
   /// Texts of the toolbars, for example in the language of the app. Defaults to English.
   final PdfViewLabels labels;
 
-  /// Called with the zero-based page when another one is in the middle of the view.
+  /// Called with the zero-based page when [PdfViewController.currentPage] changes. An animated jump can report the
+  /// pages it passes.
   final ValueChanged<int>? onPageChanged;
 
   /// Called with the zoom while it changes, so many times during a pinch.
@@ -145,15 +153,16 @@ class PdfView extends StatefulWidget {
   /// Called with the selected text, or null when the selection is cleared.
   final ValueChanged<String?>? onSelectionChanged;
 
-  /// Called when the user taps a web, mail or phone link; the viewer never opens one itself. The address comes from
+  /// Called when the user taps a web, mail or phone link; the viewer never opens one itself, so without this callback
+  /// such a tap does nothing. The address comes from
   /// the PDF, so check it (and ask the user) before opening. Links with other schemes are ignored. Links inside the
   /// document are followed without this callback.
   final ValueChanged<Uri>? onLinkTap;
 
   /// Called for a tap that had no other effect, for example to show or hide the bars of a reader.
   ///
-  /// A tap on a link or a saved highlight, and one that clears the selection or stops moving pages, are not reported. While a double tap
-  /// selects a word or zooms, the call waits a moment to see if a second tap follows.
+  /// A tap on a link or a saved highlight, and one that clears the selection or stops moving pages, are not reported.
+  /// While a double tap selects a word or zooms, the call waits a moment to see if a second tap follows.
   ///
   /// ```dart
   /// PdfView(document: document, onTap: (details) => setState(() => _showBars = !_showBars))

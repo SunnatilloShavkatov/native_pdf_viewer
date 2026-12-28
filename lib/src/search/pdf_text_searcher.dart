@@ -58,7 +58,10 @@ class PdfTextSearcher extends ChangeNotifier {
 
   /// Finds [query] in the whole document, page by page, and shows the first match from the current page on.
   /// Replaces the previous search. Completes when the last page is searched or another search takes over.
-  /// Throws `PdfException` when the text of a page cannot be read.
+  /// A blank [query] only removes the matches.
+  ///
+  /// Throws [StateError] before a `PdfView` uses the controller, and `PdfException` when the text of a page cannot be
+  /// read.
   Future<void> search(String query, {bool caseSensitive = false, bool wholeWord = false}) async {
     final PdfDocument? document = _document();
     if (document == null) {

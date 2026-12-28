@@ -54,9 +54,10 @@ class _LibraryPageState extends State<LibraryPage> {
               ReaderPage(bookId: book.asset, title: book.title, document: document, store: widget.store),
         ),
       );
-    } on PdfException catch (e) {
+    } on PdfException {
+      // The message is for developers and can contain a path, so it is not shown.
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open the book.')));
       }
     } finally {
       if (mounted) {

@@ -11,6 +11,8 @@ A small book reader that shows what `native_pdf_viewer` can do.
 
 The password of the protected book is `demo`.
 
+The commands need a clone of the repository; the published package contains only `lib/`, `assets/` and `pubspec.yaml`:
+
 ```bash
 flutter run
 flutter test                    # widget tests, no device needed
@@ -19,7 +21,9 @@ flutter test integration_test   # native side, on a device or emulator
 
 | File                                     | Contents                                              |
 |------------------------------------------|-------------------------------------------------------|
+| `lib/main.dart`                          | Starts the app.                                       |
 | `lib/library_page.dart`                  | The books; opens a document and asks for a password.  |
+| `lib/password_dialog.dart`               | Asks for a password, also after a wrong one.          |
 | `lib/reader_page.dart`                   | The reader: `PdfView` with its bars.                  |
 | `lib/reader_tap_zones.dart`              | Page turning with a tap at the edge.                  |
 | `lib/reader_bottom_bar.dart`             | Slider, page buttons, "go to page".                   |

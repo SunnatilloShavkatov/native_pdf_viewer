@@ -17,15 +17,28 @@ import 'package:native_pdf_viewer/src/util/lru_cache.dart';
 import 'package:native_pdf_viewer/src/util/pdf_crop.dart';
 import 'package:native_pdf_viewer/src/util/report_error.dart';
 
-/// An open PDF. Rendered pages are kept in a small in-memory LRU; text layers, highlights and bookmarks go
-/// through [PdfCache]. Notifies listeners when highlights or bookmarks change.
+/// An open PDF, made by [openFile], [openBytes], [openAsset] or [openUrl]. Whoever opened it calls [dispose], once.
+///
+/// Notifies listeners when highlights or bookmarks change. Rendered pages are kept in a small in-memory LRU; text
+/// layers, highlights and bookmarks go through [PdfCache]. Native work runs in the background, one job at a time. After
+/// [dispose] rendering, reading and changing throw [StateError]; the getters keep their last values.
+///
+/// ```dart
+/// final PdfDocument document = await PdfDocument.openFile(path);
+/// // Show it with PdfView(document: document), then:
+/// document.dispose();
+/// ```
 class PdfDocument extends ChangeNotifier {
   new _(this._native, this._id, this.cacheKey, this._cache, this._highlights, this._bookmarks);
 
-  /// Opens a file. [cacheKey] defaults to path, size and modification time, so a changed file gets a fresh cache.
+  /// Opens the file at [path], a file system path and not a `file:` or `content:` URI. Keep the file until [dispose].
+  /// [cacheKey] defaults to path, size and modification time, so a changed file gets a fresh cache.
   ///
-  /// Throws [PdfPasswordException] when the file needs a [password] or the given one is wrong. A document opened with
-  /// a password never touches [cache]: its text and highlights would end up on disk without protection.
+  /// Throws [PdfPasswordException] when the file needs a [password] or the given one is wrong, [PdfException] when it
+  /// cannot be read, and [UnsupportedError] outside Android and iOS.
+  ///
+  /// A document opened with a password never touches [cache]: its text and highlights would end up on disk without
+  /// protection. That is so for every [password] that is not null, also when the file needs none.
   static Future<PdfDocument> openFile(
     String path, {
     String? password,
@@ -40,8 +53,11 @@ class PdfDocument extends ChangeNotifier {
     return _create(native, id, key, cache, password);
   }
 
-  /// Opens PDF bytes. Pass a stable [cacheKey] (for example a URL or content hash) to reuse cached text and highlights.
-  /// See [openFile] for [password].
+  /// Opens PDF [bytes]. [cacheKey] defaults to a fingerprint of their length and both ends. See [openFile] for
+  /// [password] and what is thrown.
+  ///
+  /// Android keeps a temporary copy of a PDF without a password in the cache directory of the app until [dispose], also
+  /// without a [cache].
   static Future<PdfDocument> openBytes(
     Uint8List bytes, {
     String? password,
@@ -53,8 +69,10 @@ class PdfDocument extends ChangeNotifier {
     return _create(native, id, cacheKey ?? _fingerprint(bytes), cache, password);
   }
 
-  /// Opens a PDF bundled as a Flutter asset, for example `assets/sample.pdf`. [cacheKey] defaults to the asset name.
-  /// See [openFile] for [password].
+  /// Opens a PDF bundled as a Flutter asset, for example `assets/sample.pdf`. [cacheKey] defaults to `asset:` and the
+  /// name: pass another one when an app update changes the asset. See [openFile] for [password].
+  ///
+  /// Throws a [FlutterError] when the asset is not declared in the pubspec, otherwise like [openBytes].
   static Future<PdfDocument> openAsset(
     String assetName, {
     AssetBundle? bundle,
@@ -67,11 +85,14 @@ class PdfDocument extends ChangeNotifier {
     return openBytes(bytes, password: password, cache: cache, cacheKey: cacheKey ?? 'asset:$assetName');
   }
 
-  /// Downloads a PDF over HTTP(S) and opens it. [cacheKey] defaults to the URL, so a URL whose content changes
-  /// keeps its old cached text and highlights until [cacheKey] is changed. See [openFile] for [password].
+  /// Downloads a PDF over HTTP(S) into memory and opens it. See [openFile] for [password].
   ///
-  /// Throws [PdfException] when the server does not answer or stops sending for [timeout], or when the file is larger
-  /// than [maxBytes].
+  /// [cacheKey] defaults to the full URL, so a URL whose content changes keeps its old cached text and highlights until
+  /// [cacheKey] is changed. Always pass one for a signed URL, or its signature is stored in [cache].
+  ///
+  /// Throws [PdfException] when [url] is not HTTP(S), the status is not 200, the connection fails, the server is silent
+  /// for [timeout] (not a limit for the whole download), or the file is larger than [maxBytes]. Otherwise like
+  /// [openBytes].
   static Future<PdfDocument> openUrl(
     Uri url, {
     Map<String, String> headers = const <String, String>{},
@@ -158,8 +179,8 @@ class PdfDocument extends ChangeNotifier {
   final PdfCache _cache;
 
   /// Key under which text layers, highlights and bookmarks are cached. By default it is made from the path, size
-  /// and modification time of a file, from the length and the first and last 64 KB of bytes, or it is the asset name or
-  /// the URL. Pass your own key when the content can change without changing these.
+  /// and modification time of a file, from the length and the first and last 64 KB of bytes, or it is `asset:` and the
+  /// asset name, or the URL. Pass your own key when the content can change without changing these.
   final String cacheKey;
 
   final LruCache<String, Uint8List> _pages = LruCache<String, Uint8List>(12);
@@ -182,6 +203,7 @@ class PdfDocument extends ChangeNotifier {
   late final int pageCount = _native.pageCount(_id);
 
   /// Size of the zero-based [page] in PDF points (1/72 inch), as displayed: turned and cropped like the PDF says.
+  /// [Size.zero] for a damaged page or one that does not exist.
   Size pageSize(int page) => _sizes[page] ??= Size(_native.pageWidth(_id, page), _native.pageHeight(_id, page));
 
   /// True when [renderPage] answers from memory.
@@ -190,7 +212,10 @@ class PdfDocument extends ChangeNotifier {
 
   static String _pageKey(int page, int width) => '$page@$width';
 
-  /// JPEG bytes of [page] at [width] pixels. Results are memoized per (page, width).
+  /// JPEG bytes of the zero-based [page], [width] physical pixels wide. Show them with `Image.memory`.
+  ///
+  /// The last 12 images stay in memory, one per page and width. Throws [PdfException] when the page does not exist or
+  /// cannot be rendered.
   Future<Uint8List> renderPage(int page, {required int width}) async {
     _ensureOpen();
     final String key = _pageKey(page, width);
@@ -244,7 +269,15 @@ class PdfDocument extends ChangeNotifier {
   @internal
   Rect shownPartOf(int page, Rect crop) => crop == pdfFullPage ? crop : shownPart(crop, _inks[page]);
 
-  /// Glyph boxes for [page]. Reads memory, then the cache, then native; concurrent callers share one extraction.
+  /// Text of the zero-based [page] with a box for every glyph. Empty for a scanned page: there is no OCR.
+  ///
+  /// ```dart
+  /// final PdfTextLayer layer = await document.textLayer(page);
+  /// final String text = layer.isEmpty ? '' : layer.textBetween(0, layer.chars.length - 1);
+  /// ```
+  ///
+  /// Reads memory, then the cache, then native; concurrent callers share one extraction. Throws [PdfException] when the
+  /// page cannot be read.
   Future<PdfTextLayer> textLayer(int page) {
     _ensureOpen();
     final PdfTextLayer? loaded = _layers[page];
@@ -271,7 +304,10 @@ class PdfDocument extends ChangeNotifier {
     }
   }
 
-  /// Bookmarks of the document (table of contents). Empty when it has none.
+  /// The table of contents written in the PDF. Empty when it has none. The reader's own bookmarks are
+  /// [bookmarkedPages].
+  ///
+  /// Throws [PdfException] when it cannot be read.
   Future<List<PdfOutlineItem>> outline() {
     _ensureOpen();
     return _outline ??= _native.outline(_id).then(PdfOutlineItem.listFromJson).onError((
@@ -284,7 +320,8 @@ class PdfDocument extends ChangeNotifier {
     });
   }
 
-  /// Links on [page]: web, mail and phone addresses, and jumps inside the document.
+  /// Links on the zero-based [page]: web, mail and phone addresses, and jumps inside the document. Links with other
+  /// schemes are left out. Throws [PdfException] when the page cannot be read.
   Future<List<PdfLink>> links(int page) {
     _ensureOpen();
     return _links[page] ??= _native.links(_id, page).then(PdfLink.listFromJson).onError((
@@ -296,7 +333,11 @@ class PdfDocument extends ChangeNotifier {
     });
   }
 
-  /// Matches of [query] on one [page], in reading order. Line breaks count as spaces.
+  /// Matches of [query] on one zero-based [page], in reading order. Line breaks count as spaces. Empty for a blank
+  /// [query].
+  ///
+  /// Needs no `PdfView`. To search the whole document that is shown, use `PdfViewController.searcher`. Throws
+  /// [PdfException] when the page cannot be read.
   Future<List<PdfTextMatch>> searchPage(
     int page,
     String query, {
@@ -351,6 +392,7 @@ class PdfDocument extends ChangeNotifier {
 
   /// Adds a highlight and saves it in the cache. The PDF file itself never changes.
   ///
+  /// The id, the page and an overlap with other highlights are not checked. A failed save is reported, not thrown.
   /// To highlight what the user selected, call `PdfViewController.highlightSelection` instead.
   Future<void> addHighlight(PdfHighlight highlight) async {
     _ensureOpen();
@@ -359,7 +401,7 @@ class PdfDocument extends ChangeNotifier {
     await _persistHighlights();
   }
 
-  /// Removes the highlight with this [id], also from the cache. Does nothing when there is none.
+  /// Removes the highlight with this [id], also from the cache. An unknown [id] is not an error.
   Future<void> removeHighlight(String id) async {
     _ensureOpen();
     _highlights = <PdfHighlight>[
@@ -409,6 +451,8 @@ class PdfDocument extends ChangeNotifier {
     }
   }
 
+  /// Closes the native document. Call it once, when no `PdfView` shows the document anymore. A `PdfLoader` calls it for
+  /// its own document.
   @override
   void dispose() {
     if (!_closed) {

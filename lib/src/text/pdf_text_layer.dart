@@ -35,7 +35,8 @@ class PdfTextLayer {
   /// True when the page has no text that can be selected.
   bool get isEmpty => chars.isEmpty;
 
-  /// Index of the glyph under [point] (normalized). When none contains it, the nearest glyph within [tolerance].
+  /// Index of the glyph under [point] (normalized). When none contains it, the nearest glyph within
+  /// [tolerance], or null.
   int? indexAt(Offset point, {double tolerance = 0.012}) {
     int? nearest;
     double nearestDistance = double.infinity;
@@ -57,7 +58,10 @@ class PdfTextLayer {
   }
 
   /// Text between [start] and [end], both inclusive, in either order. Word and line breaks that the
-  /// extractor left out (Android PDFBox emits no space glyphs) are restored from the glyph gaps.
+  /// extractor left out (PDFBox on Android: line breaks, and spaces that are only a gap) are restored from the glyph
+  /// gaps.
+  ///
+  /// Throws [ArgumentError] when the layer [isEmpty].
   String textBetween(int start, int end) {
     final (int from, int to) = _ordered(start, end);
     final StringBuffer buffer = StringBuffer();
@@ -111,7 +115,8 @@ class PdfTextLayer {
     return current.box.left - previous.box.right > current.box.height * _gapRatio;
   }
 
-  /// Boxes covering [start] to [end], one rect per text line.
+  /// Boxes covering [start] to [end], both inclusive, one rect per text line. Throws [ArgumentError] when the layer
+  /// [isEmpty].
   List<Rect> rectsBetween(int start, int end) {
     final (int from, int to) = _ordered(start, end);
     final List<Rect> lines = <Rect>[];
