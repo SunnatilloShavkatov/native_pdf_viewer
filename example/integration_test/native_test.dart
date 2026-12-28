@@ -93,7 +93,9 @@ void main() {
     expect(document.pageCount, 8);
     expect(await document.searchPage(1, 'search'), isNotEmpty);
     expect(await document.outline(), hasLength(4));
-    expect(await document.renderPage(0, width: 300), isNotEmpty);
+    // Exactly as wide as asked, also with a high density screen.
+    final ui.Codec codec = await ui.instantiateImageCodec(await document.renderPage(0, width: 300));
+    expect((await codec.getNextFrame()).image.width, 300);
   });
 
   testWidgets('a file that is not a PDF fails with PdfException', (WidgetTester tester) async {

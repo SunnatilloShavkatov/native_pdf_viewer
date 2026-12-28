@@ -221,6 +221,11 @@ class _PdfSinglePagesState extends PdfPagesState<PdfSinglePages> {
       (_pages.hasClients && _pages.position.isScrollingNotifier.value) ||
       _built.values.any((_PannablePageState item) => item.isScrolling);
 
+  /// At the edge of the page a key turns it.
+  @override
+  bool scrollBy(Offset delta, {required bool animate}) =>
+      _movingTo == null && (_built[_itemOf(_page)]?.scrollBy(delta, animate: animate) ?? false);
+
   @override
   void scrollTo(double progress) => _pages.jumpToPage((progress * (_itemCount - 1)).round());
 
@@ -322,6 +327,10 @@ class _PannablePageState extends State<_PannablePage> {
 
   bool get isScrolling =>
       _horizontal.position.isScrollingNotifier.value || _vertical.position.isScrollingNotifier.value;
+
+  bool scrollBy(Offset delta, {required bool animate}) => delta.dx != 0
+      ? scrollPdfBy(_horizontal, delta.dx, animate: animate)
+      : scrollPdfBy(_vertical, delta.dy, animate: animate);
 
   /// Keeps the content under [from] under [to] while the page grows from [oldSize] to [newSize].
   void rescale(Size oldSize, Size newSize, {required Offset from, required Offset to}) {

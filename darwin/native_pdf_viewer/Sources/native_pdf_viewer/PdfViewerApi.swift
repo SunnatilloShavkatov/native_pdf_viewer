@@ -1,6 +1,11 @@
 import Foundation
 import PDFKit
-import UIKit
+
+#if os(macOS)
+  import AppKit
+#else
+  import UIKit
+#endif
 
 /// Surface Dart sees through the Objective-C runtime. Every signature must match
 /// `native_pdf_viewer/Sources/native_pdf_viewer_c/pdf_viewer_api.h` exactly (selectors and block types).
@@ -28,6 +33,8 @@ public final class PdfViewerApi: NSObject {
   // Limits for the bookmark tree of an untrusted file. The Android reader uses the same ones.
   private static let maxOutlineItems = 10_000
   private static let maxOutlineDepth = 32
+
+  private static let jpegQuality: CGFloat = 0.85
 
   /// Opens a file, asynchronously. Reports a document id, -1 when the file cannot be opened, -2 when it needs
   /// a password, or -3 when [password] is wrong.
@@ -77,8 +84,7 @@ public final class PdfViewerApi: NSObject {
       }
       let scale = CGFloat(width) / shown.width
       let size = CGSize(width: CGFloat(width), height: (shown.height * scale).rounded())
-      let image = pdfPage.thumbnail(of: size, for: .cropBox)
-      guard let jpeg = image.jpegData(compressionQuality: 0.85) else {
+      guard let jpeg = renderJpeg(pdfPage, size) else {
         completion(nil, "JPEG encoding failed")
         return
       }
@@ -159,6 +165,31 @@ public final class PdfViewerApi: NSObject {
       complete(links, completion)
     }
   }
+
+  #if os(macOS)
+    /// Draws into a bitmap of exactly [size] pixels. A thumbnail would be twice as large on a Retina screen.
+    private static func renderJpeg(_ pdfPage: PDFPage, _ size: CGSize) -> Data? {
+      guard
+        let context = CGContext(
+          data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+          space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+      else { return nil }
+      context.setFillColor(CGColor(gray: 1, alpha: 1))
+      context.fill(CGRect(origin: .zero, size: size))
+      context.interpolationQuality = .high
+      let shown = displayedSize(pdfPage)
+      context.scaleBy(x: size.width / shown.width, y: size.height / shown.height)
+      pdfPage.draw(with: .cropBox, to: context)
+      guard let pixels = context.makeImage() else { return nil }
+      return NSBitmapImageRep(cgImage: pixels)
+        .representation(using: .jpeg, properties: [.compressionFactor: jpegQuality])
+    }
+  #else
+    private static func renderJpeg(_ pdfPage: PDFPage, _ size: CGSize) -> Data? {
+      pdfPage.thumbnail(of: size, for: .cropBox).jpegData(compressionQuality: jpegQuality)
+    }
+  #endif
 
   @objc(close:)
   public static func close(_ docId: Int32) {

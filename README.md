@@ -5,7 +5,7 @@
 
 # native_pdf_viewer
 
-A Flutter PDF viewer for Android and iOS with native rendering: navigation, zoom, text search, text selection, highlights, bookmarks, links, table of contents, password-protected files, and book reading modes.
+A Flutter PDF viewer for Android, iOS and macOS with native rendering: navigation, zoom, text search, text selection, highlights, bookmarks, links, table of contents, password-protected files, and book reading modes.
 
 ```dart
 import 'package:native_pdf_viewer/native_pdf_viewer.dart';
@@ -19,11 +19,11 @@ This README is written for coding agents as well as people: facts and rules firs
 
 | Question       | Answer                                                                                                                                                     |
 |----------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Platforms      | Android API 24+ and iOS 15.0+. An app that imports the package does not compile for the web. On macOS, Windows and Linux no document opens (`UnsupportedError`). |
+| Platforms      | Android API 24+, iOS 15.0+ and macOS 12.0+. An app that imports the package does not compile for the web. On Windows and Linux no document opens (`UnsupportedError`). |
 | SDK            | Flutter 3.47.0+, Dart 3.13.0+                                                                                                                              |
 | Import         | `package:native_pdf_viewer/native_pdf_viewer.dart` only. Never import `package:native_pdf_viewer/src/...`.                                                   |
-| Engine         | Android: `PdfRenderer` for pages, PDFBox for text. iOS: PDFKit.                                                                                              |
-| iOS build      | Swift Package Manager, which Flutter uses by default. No CocoaPods support.                                                                                  |
+| Engine         | Android: `PdfRenderer` for pages, PDFBox for text. iOS and macOS: PDFKit.                                                                                              |
+| Apple builds   | Swift Package Manager, which Flutter uses by default. No CocoaPods support.                                                                                  |
 | Page numbers   | Zero-based everywhere. Show `page + 1` to the user.                                                                                                          |
 | Zoom           | 1 to `maxZoom`. At 1 the page fits the view; in a vertical continuous list its width does.                                                                    |
 | Saved data     | Nothing by default. Pass a `cache` to keep highlights and bookmarks.                                                                                         |
@@ -42,6 +42,14 @@ flutter pub add native_pdf_viewer material_ui
   <uses-permission android:name="android.permission.INTERNET"/>
   ```
 
+- `openUrl` and `PdfLoader.url` on macOS need this entry in both `macos/Runner/DebugProfile.entitlements` and `macos/Runner/Release.entitlements`, because Flutter apps run in the App Sandbox. Without it the download throws `PdfException`:
+
+  ```xml
+  <key>com.apple.security.network.client</key>
+  <true/>
+  ```
+
+- `openFile` on macOS reads only files that the App Sandbox lets the app read: its own container, or a file the user picked together with the entitlement `com.apple.security.files.user-selected.read-only`.
 - Assets must be listed under `flutter: assets:` in `pubspec.yaml`.
 - The package uses Material from `package:material_ui/material_ui.dart`, and so do the samples. In an app that still uses `package:flutter/material.dart` the viewer works, with two differences: always pass `errorBuilder` to `PdfLoader`, because its default error view needs the other `MaterialApp`, and the toolbars stay light in a dark app unless `PdfView` is wrapped in a [`Theme` of material_ui](skills/native-pdf-viewer-usage/SKILL.md#apps-that-use-packagefluttermaterialdart).
 
@@ -237,7 +245,7 @@ Links with any other scheme, such as `javascript:` or `file:`, are ignored.
 
 ## Copy and highlight
 
-The user selects with a long press or a double tap, and the built-in toolbar copies and highlights. From code:
+The user selects with a long press, a double tap or a mouse drag, and the built-in toolbar copies and highlights. From code:
 
 ```dart
 final String? text = controller.selectedText;
@@ -266,6 +274,23 @@ PdfView(
   ),
 )
 ```
+
+## Mouse, trackpad and keyboard
+
+Built in, without any option. A mouse also works on phones and tablets.
+
+| Input                                   | Effect                                                                                       |
+|-----------------------------------------|----------------------------------------------------------------------------------------------|
+| Mouse drag                              | Selects text on one page. It does not scroll.                                                |
+| Wheel, two fingers on a trackpad        | Scrolls.                                                                                     |
+| Cmd or Ctrl + wheel, trackpad pinch     | Zooms around the pointer.                                                                    |
+| Cmd + C, Cmd + A                        | Copies the selection; selects all text of the page.                                          |
+| Cmd + `+`, Cmd + `-`, Cmd + 0           | Zooms by 1.25; back to 1.                                                                    |
+| Page Up, Page Down                      | Scrolls 90% of the view, or turns the page in `single` and `spread`.                          |
+| Arrows                                  | Scroll 50 logical pixels, or turn the page when there is nothing to scroll in that direction. |
+| Escape                                  | Clears the selection. Without one the key is left to the app.                                |
+
+Shortcuts use Cmd on macOS and iOS, and Ctrl elsewhere. They need the keyboard focus: `PdfView` takes it on a mouse click, and on desktop also when it appears and nothing else has it. Wrap it in `ExcludeFocus` to turn the shortcuts off.
 
 ## React to taps
 
@@ -381,7 +406,7 @@ final PdfDocument document = await PdfDocument.openUrl(uri, cache: cache, cacheK
 | `PdfPasswordException` | A password is missing (`isWrongPassword` is false) or wrong (true).                           | Ask the user, open again with `password`.     |
 | `PdfException`         | The PDF cannot be opened, downloaded, rendered or read.                                       | Show your own text and offer to try again.    |
 | `FlutterError`         | `openAsset` with an asset that is not declared.                                               | Fix `pubspec.yaml`.                           |
-| `UnsupportedError`     | A document is opened on macOS, Windows, Linux, or in `flutter test`. `openUrl` downloads first, so in a test it throws `PdfException`. | Run on Android or iOS. In tests replace the widget that shows the PDF. |
+| `UnsupportedError`     | A document is opened on Windows, Linux, or in `flutter test`. `openUrl` downloads first, so in a test it throws `PdfException`. | Run on Android, iOS or macOS. In tests replace the widget that shows the PDF. |
 | `StateError`           | The document is disposed, or the controller has no `PdfView`.                                 | Fix the order of the calls.                   |
 | `RangeError`           | A page that does not exist in `jumpToPage`, `goTo` or `toggleBookmark`.                       | Check `pageCount`; pages are zero-based.      |
 

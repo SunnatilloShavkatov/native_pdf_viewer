@@ -199,6 +199,17 @@ class _PdfContinuousPagesState extends PdfPagesState<PdfContinuousPages> {
     _report();
   }
 
+  /// Along the list there is always a next place to scroll to, or an end. Sideways only a zoomed page scrolls.
+  @override
+  bool scrollBy(Offset delta, {required bool animate}) {
+    if (_mainOf(delta) != 0) {
+      scrollPdfBy(_main, _mainOf(delta), animate: animate);
+      return true;
+    }
+    scrollPdfBy(_cross, _crossOf(delta), animate: animate);
+    return _crossEnd > 0;
+  }
+
   @override
   void scrollTo(double progress) => _main.jumpTo(progress * _main.position.maxScrollExtent);
 

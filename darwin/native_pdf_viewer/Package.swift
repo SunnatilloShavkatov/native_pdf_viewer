@@ -5,6 +5,7 @@ let package = Package(
   name: "native_pdf_viewer",
   platforms: [
     .iOS("15.0"),
+    .macOS("12.0"),
   ],
   products: [
     .library(name: "native-pdf-viewer", targets: ["native_pdf_viewer"]),

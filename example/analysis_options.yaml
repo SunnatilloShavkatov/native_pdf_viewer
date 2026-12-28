@@ -8,5 +8,6 @@ analyzer:
     - build/**
     - android/**
     - ios/**
+    - macos/**
     - example/**
     - tool/**
