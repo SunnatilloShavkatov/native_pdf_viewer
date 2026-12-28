@@ -34,26 +34,44 @@ class HivePdfCache implements PdfBookmarkCache {
 
   static Future<HivePdfCache> _open(String path) async {
     Hive.init(path);
-    final Box<String> textLayers = await Hive.openBox<String>(_textLayerBox);
-    final Box<String> highlights = await Hive.openBox<String>(_highlightBox);
-    final Box<String> bookmarks = await Hive.openBox<String>(_bookmarkBox);
+    // Lazy boxes load only the keys, so a large cache does not block the UI isolate or stay in memory.
+    final LazyBox<String> textLayers = await Hive.openLazyBox<String>(_textLayerBox);
+    final LazyBox<String> highlights = await Hive.openLazyBox<String>(_highlightBox);
+    final LazyBox<String> bookmarks = await Hive.openLazyBox<String>(_bookmarkBox);
     return HivePdfCache._(textLayers, highlights, bookmarks);
   }
 
-  final Box<String> _textLayers;
-  final Box<String> _highlights;
-  final Box<String> _bookmarks;
+  final LazyBox<String> _textLayers;
+  final LazyBox<String> _highlights;
+  final LazyBox<String> _bookmarks;
+
+  /// Completes when every write so far is done. Never fails.
+  Future<void> _writes = Future<void>.value();
+
+  /// Runs [write] after the earlier ones. A lazy box knows a new value only once it is on disk, so without this a
+  /// delete would miss a value that is still being written, and the value would come back.
+  Future<void> _enqueue(Future<void> Function() write) {
+    final Future<void> result = _writes.then((_) => write());
+    _writes = result.then((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  /// Reads the value left by the writes made before this call.
+  Future<String?> _readLatest(LazyBox<String> box, String key) async {
+    await _writes;
+    return box.get(key);
+  }
 
   @override
-  Future<String?> readTextLayer(String documentKey, int page) async => _textLayers.get(_pageKey(documentKey, page));
+  Future<String?> readTextLayer(String documentKey, int page) => _textLayers.get(_pageKey(documentKey, page));
 
   @override
   Future<void> writeTextLayer(String documentKey, int page, String json) =>
-      _textLayers.put(_pageKey(documentKey, page), json);
+      _enqueue(() => _textLayers.put(_pageKey(documentKey, page), json));
 
   @override
   Future<List<PdfHighlight>> readHighlights(String documentKey) async {
-    final String? raw = _highlights.get(documentKey);
+    final String? raw = await _readLatest(_highlights, documentKey);
     if (raw == null) {
       return const <PdfHighlight>[];
     }
@@ -66,27 +84,34 @@ class HivePdfCache implements PdfBookmarkCache {
   @override
   Future<void> writeHighlights(String documentKey, List<PdfHighlight> highlights) {
     if (highlights.isEmpty) {
-      return _highlights.delete(documentKey);
+      return _enqueue(() => _highlights.delete(documentKey));
     }
-    return _highlights.put(documentKey, jsonEncode(<Map<String, Object?>>[for (final h in highlights) h.toJson()]));
+    // Encoded now: the caller may change the list before the write runs.
+    final String json = jsonEncode(<Map<String, Object?>>[for (final h in highlights) h.toJson()]);
+    return _enqueue(() => _highlights.put(documentKey, json));
   }
 
   @override
   Future<List<int>> readBookmarks(String documentKey) async {
-    final String? raw = _bookmarks.get(documentKey);
+    final String? raw = await _readLatest(_bookmarks, documentKey);
     return raw == null ? const <int>[] : (jsonDecode(raw) as List<dynamic>).cast<int>();
   }
 
   @override
-  Future<void> writeBookmarks(String documentKey, List<int> pages) =>
-      pages.isEmpty ? _bookmarks.delete(documentKey) : _bookmarks.put(documentKey, jsonEncode(pages));
+  Future<void> writeBookmarks(String documentKey, List<int> pages) {
+    if (pages.isEmpty) {
+      return _enqueue(() => _bookmarks.delete(documentKey));
+    }
+    final String json = jsonEncode(pages);
+    return _enqueue(() => _bookmarks.put(documentKey, json));
+  }
 
   /// Removes all cached text layers, highlights and bookmarks.
-  Future<void> clear() async {
+  Future<void> clear() => _enqueue(() async {
     await _textLayers.clear();
     await _highlights.clear();
     await _bookmarks.clear();
-  }
+  });
 
   static String _pageKey(String documentKey, int page) => '$documentKey#$page';
 }

@@ -18,7 +18,9 @@ Never import `package:native_pdf_viewer/src/...`.
 ## Before you start
 
 - Platforms: Android (minSdk 24) and iOS (15.0) only. There is no web, macOS, Windows or Linux support.
-- Needs Flutter 3.47.0 and Dart 3.13.0 or newer. Install with `flutter pub add native_pdf_viewer`.
+- Needs Flutter 3.47.0 and Dart 3.13.0 or newer. Install with
+  `flutter pub add native_pdf_viewer material_ui`.
+- Import Material from `package:material_ui/material_ui.dart`, not from `package:flutter/material.dart`.
 - `openUrl` on Android needs `<uses-permission android:name="android.permission.INTERNET"/>` in the app's
   `android/app/src/main/AndroidManifest.xml`. The plugin does not add it.
 - Assets must be listed under `flutter: assets:` in the app's `pubspec.yaml`.
@@ -41,7 +43,7 @@ Never import `package:native_pdf_viewer/src/...`.
 Start from this. It handles loading, errors, early exit and disposal.
 
 ```dart
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:native_pdf_viewer/native_pdf_viewer.dart';
 
 class PdfPage extends StatefulWidget {
@@ -171,6 +173,7 @@ final List<int> bookmarks = document.bookmarkedPages;
 
 - Do not wrap `PdfView` in a `ColorFiltered` for a night mode: it would recolor the toolbars too. Use `pageTheme`.
 - `document.outline()` is the table of contents of the file; `bookmarkedPages` are the reader's own.
+- The viewer does not save the last page. Save the page from `onPageChanged` and pass it back as `initialPage`.
 
 ## Keep highlights and bookmarks between launches
 

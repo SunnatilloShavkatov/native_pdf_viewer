@@ -1,3 +1,10 @@
+## 0.2.1
+
+* `HivePdfCache` opens faster and uses less memory: it loads a text layer, highlight or bookmark only when it is needed. Existing caches keep working.
+* Update `hive_ce` to 2.27.0.
+* README: a full guide to reading like a book, with a complete book page.
+* README and agent skill: the samples use `package:material_ui` instead of `package:flutter/material.dart`.
+
 ## 0.2.0
 
 * Read like a book: `PdfLayoutMode.spread` shows two pages side by side in a wide view and one in a tall view.

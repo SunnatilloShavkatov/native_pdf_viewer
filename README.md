@@ -37,7 +37,7 @@ A Flutter PDF viewer with native rendering, navigation, zoom, text search, text 
 ## Installation
 
 ```bash
-flutter pub add native_pdf_viewer
+flutter pub add native_pdf_viewer material_ui
 ```
 
 ## Usage
@@ -45,7 +45,7 @@ flutter pub add native_pdf_viewer
 ### Show a PDF
 
 ```dart
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:native_pdf_viewer/native_pdf_viewer.dart';
 
 class ReaderPage extends StatefulWidget {
@@ -186,24 +186,177 @@ Highlights are stored on the `PdfDocument`. Read them with `document.highlights`
 
 ### Read like a book
 
+`PdfView` has what a book reader needs: page turning, two pages side by side, reading colors, hidden margins, and bookmarks. The options work together and can change at any time; the reader keeps their place.
+
 ```dart
 PdfView(
   document: document,
   controller: controller,
-  layoutMode: PdfLayoutMode.spread, // two pages in landscape, one in portrait
+  layoutMode: PdfLayoutMode.spread,
   scrollDirection: Axis.horizontal,
   cropMargins: true,
   pageTheme: PdfPageTheme.sepia,
 )
 ```
 
-Bookmark pages on the document. It notifies its listeners when bookmarks change:
+#### Choose how pages turn
+
+| `layoutMode` | What the reader sees                                                                    | Good for                        |
+|--------------|-----------------------------------------------------------------------------------------|---------------------------------|
+| `continuous` | All pages in one scrolling list.                                                        | Documents, articles             |
+| `single`     | One page at a time, turned with a swipe.                                                | Books on a phone                |
+| `spread`     | Two pages when the view is wider than tall, otherwise one. The first page stands alone. | Books on a tablet, or landscape |
+
+Set `scrollDirection: Axis.horizontal` to turn pages sideways, as in a paper book; the default is vertical. `controller.nextPage()` and `previousPage()` move by two pages in an open spread.
+
+#### Choose the colors
+
+| `pageTheme` | Look                                                    |
+|-------------|---------------------------------------------------------|
+| `light`     | The colors of the document.                             |
+| `sepia`     | Warm paper.                                             |
+| `night`     | Light text on dark grey paper.                          |
+| `black`     | Light text on black paper, saves power on OLED screens. |
+
+A switch is instant, because the pages are recolored on screen and not rendered again. The theme also recolors highlights and `backgroundColor`, but not your app bar or the viewer's toolbars: those follow the app's `Theme`. `night` and `black` invert pictures too.
+
+#### Make the text larger
+
+`cropMargins: true` hides the empty margins. The viewer looks at a few pages to find the margins they share, so the pages may grow a moment after the document opens. A page with something in its margins, such as a note, still shows it.
+
+#### Bookmark pages
 
 ```dart
-await document.toggleBookmark(controller.currentPage);
+await document.toggleBookmark(controller.currentPage); // adds or removes
 document.isBookmarked(4);
 document.bookmarkedPages; // zero-based, in page order
 ```
+
+The document notifies its listeners when bookmarks change. These are the reader's own bookmarks; the table of contents of the file is `document.outline()`.
+
+In a spread, `controller.currentPages` holds both visible pages. Use it to show whether one of them is bookmarked:
+
+```dart
+final bool marked = controller.currentPages.any(document.isBookmarked);
+```
+
+#### Continue where the reader stopped
+
+| What                     | Who keeps it                                                                                           |
+|--------------------------|--------------------------------------------------------------------------------------------------------|
+| Bookmarks and highlights | The package, when you open the document [with a cache](#persist-text-layers-highlights-and-bookmarks). |
+| Last page                | Your app: save the page from `onPageChanged` and pass it back as `initialPage`.                        |
+| Layout, colors, margins  | Your app, with its other settings.                                                                     |
+
+Without a cache, or in a document opened with a password, bookmarks and highlights last until the document is closed.
+
+#### A complete book page
+
+It continues on the last page and has bookmarks, contents and a night mode. Whoever opened the document disposes it.
+
+```dart
+import 'package:material_ui/material_ui.dart';
+import 'package:native_pdf_viewer/native_pdf_viewer.dart';
+
+class BookPage extends StatefulWidget {
+  const BookPage({super.key, required this.document, required this.lastPage, required this.onPageChanged});
+
+  final PdfDocument document;
+  final int lastPage; // the page you saved, or 0
+  final ValueChanged<int> onPageChanged; // save the page here
+
+  @override
+  State<BookPage> createState() => _BookPageState();
+}
+
+class _BookPageState extends State<BookPage> {
+  final PdfViewController _controller = PdfViewController();
+  bool _night = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggleBookmark() async {
+    final List<int> marked = _controller.currentPages.where(widget.document.isBookmarked).toList();
+    for (final int page in marked.isEmpty ? <int>[_controller.currentPage] : marked) {
+      await widget.document.toggleBookmark(page);
+    }
+  }
+
+  Future<void> _showContents() async {
+    final List<PdfOutlineItem> outline = await widget.document.outline();
+    if (!mounted) return;
+    final PdfDestination? target = await showModalBottomSheet<PdfDestination>(
+      context: context,
+      builder: (BuildContext context) => ListView(
+        children: <Widget>[
+          for (final int page in widget.document.bookmarkedPages)
+            ListTile(
+              leading: const Icon(Icons.bookmark),
+              title: Text('Page ${page + 1}'),
+              onTap: () => Navigator.pop(context, PdfDestination(page: page)),
+            ),
+          // Top level only; item.children holds the chapters below it.
+          for (final PdfOutlineItem item in outline)
+            ListTile(
+              title: Text(item.title),
+              enabled: item.destination != null,
+              onTap: () => Navigator.pop(context, item.destination),
+            ),
+        ],
+      ),
+    );
+    if (target != null && mounted) _controller.goTo(target);
+  }
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: _night ? ThemeData.dark() : ThemeData.light(), // the bars around the page
+    child: Scaffold(
+      appBar: AppBar(
+        title: ListenableBuilder(
+          listenable: _controller,
+          builder: (BuildContext context, Widget? child) =>
+              Text('${_controller.currentPage + 1} / ${widget.document.pageCount}'),
+        ),
+        actions: <Widget>[
+          ListenableBuilder(
+            listenable: Listenable.merge(<Listenable>[_controller, widget.document]),
+            builder: (BuildContext context, Widget? child) => IconButton(
+              tooltip: 'Bookmark',
+              icon: Icon(
+                _controller.currentPages.any(widget.document.isBookmarked) ? Icons.bookmark : Icons.bookmark_border,
+              ),
+              onPressed: _toggleBookmark,
+            ),
+          ),
+          IconButton(tooltip: 'Contents', icon: const Icon(Icons.toc), onPressed: _showContents),
+          IconButton(
+            tooltip: 'Night mode',
+            icon: const Icon(Icons.dark_mode),
+            onPressed: () => setState(() => _night = !_night),
+          ),
+        ],
+      ),
+      body: PdfView(
+        document: widget.document,
+        controller: _controller,
+        layoutMode: PdfLayoutMode.spread,
+        scrollDirection: Axis.horizontal,
+        cropMargins: true,
+        pageTheme: _night ? PdfPageTheme.night : PdfPageTheme.light,
+        initialPage: widget.lastPage,
+        onPageChanged: widget.onPageChanged,
+      ),
+    ),
+  );
+}
+```
+
+The [example app](example/) is a full book reader. It adds a library with reading progress, page turning with a tap at the edge, bars that hide, a page slider, and search.
 
 ### Persist text layers, highlights and bookmarks
 
@@ -303,7 +456,7 @@ Then ask, for example: *"Add a PDF page with search using native_pdf_viewer."* W
 
 ## Example
 
-The `example/` app shows search, bookmarks, links, page modes, zoom, and a protected PDF:
+The `example/` app is a small book reader with search, bookmarks, links, page modes, zoom, and a protected PDF:
 
 ```bash
 cd example

@@ -1,20 +1,14 @@
 import 'dart:typed_data';
 
-// This test covers apps that still use the deprecated SDK library.
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart' as sdk;
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:native_pdf_viewer/native_pdf_viewer.dart';
 import 'package:native_pdf_viewer/src/native/pdf_native.dart';
 
 import 'support/fake_pdf_native.dart';
 
 void main() {
-  // The viewer is built with package:material_ui, while most apps still use the SDK's Material library.
-  testWidgets('the toolbars and the scroll head work in an app built with the SDK Material library', (
-    WidgetTester tester,
-  ) async {
+  testWidgets('the toolbars and the scroll head work in a material_ui app', (WidgetTester tester) async {
     PdfNative.instance = FakePdfNative(
       pages: 5,
       image: onePixelImage,
@@ -24,8 +18,8 @@ void main() {
     final PdfViewController controller = PdfViewController();
     addTearDown(controller.dispose);
     await tester.pumpWidget(
-      sdk.MaterialApp(
-        home: sdk.Scaffold(
+      MaterialApp(
+        home: Scaffold(
           body: PdfView(document: document, controller: controller),
         ),
       ),
