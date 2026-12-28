@@ -6,8 +6,17 @@ import UIKit
 /// `native_pdf_viewer/Sources/native_pdf_viewer_c/pdf_viewer_api.h` exactly (selectors and block types).
 @objc(PdfViewerApi)
 public final class PdfViewerApi: NSObject {
-  private static let worker = DispatchQueue(label: "uz.plugin.native_pdf_viewer.worker")
-  private static var documents: [Int32: PDFDocument] = [:]
+  /// PDFKit documents are not thread safe, so everything that touches one runs here. Each task frees its images.
+  private static let worker = DispatchQueue(
+    label: "uz.plugin.native_pdf_viewer.worker", autoreleaseFrequency: .workItem)
+
+  private struct Doc {
+    let document: PDFDocument
+    /// Displayed size of every page in points. Dart asks for them on the UI thread.
+    let sizes: [CGSize]
+  }
+
+  private static var documents: [Int32: Doc] = [:]
   private static var nextId: Int32 = 1
   private static let lock = NSLock()
 
@@ -35,21 +44,19 @@ public final class PdfViewerApi: NSObject {
 
   @objc(pageCount:)
   public static func pageCount(_ docId: Int32) -> Int32 {
-    Int32(document(docId)?.pageCount ?? 0)
+    Int32(doc(docId)?.sizes.count ?? 0)
   }
 
   /// Page width in PDF points as displayed (crop box, swapped when the page is rotated 90 or 270 degrees).
   @objc(pageWidth:page:)
   public static func pageWidth(_ docId: Int32, _ page: Int32) -> Double {
-    guard let pdfPage = pdfPage(docId, page) else { return 0 }
-    return Double(displayedSize(pdfPage).width)
+    Double(pageSize(docId, page).width)
   }
 
   /// Page height in PDF points as displayed.
   @objc(pageHeight:page:)
   public static func pageHeight(_ docId: Int32, _ page: Int32) -> Double {
-    guard let pdfPage = pdfPage(docId, page) else { return 0 }
-    return Double(displayedSize(pdfPage).height)
+    Double(pageSize(docId, page).height)
   }
 
   /// Renders [page] at [width] pixels wide as JPEG, asynchronously. `error` is set when `data` is nil.
@@ -64,6 +71,10 @@ public final class PdfViewerApi: NSObject {
         return
       }
       let shown = displayedSize(pdfPage)
+      guard shown.width > 0, shown.height > 0 else {
+        completion(nil, "page \(page) of document \(docId) has no size")
+        return
+      }
       let scale = CGFloat(width) / shown.width
       let size = CGSize(width: CGFloat(width), height: (shown.height * scale).rounded())
       let image = pdfPage.thumbnail(of: size, for: .cropBox)
@@ -152,8 +163,10 @@ public final class PdfViewerApi: NSObject {
   @objc(close:)
   public static func close(_ docId: Int32) {
     lock.lock()
-    documents.removeValue(forKey: docId)
+    let closed = documents.removeValue(forKey: docId)
     lock.unlock()
+    // A task that is running now may still use the document, so the worker lets go of it last.
+    worker.async { withExtendedLifetime(closed) {} }
   }
 
   private static func open(_ document: PDFDocument?, _ password: String?) -> Int32 {
@@ -207,20 +220,35 @@ public final class PdfViewerApi: NSObject {
   }
 
   private static func register(_ document: PDFDocument) -> Int32 {
+    // Dart lays out all pages at once, so measure them here on the worker and not on the UI thread.
+    let sizes = (0..<document.pageCount).map { index in
+      autoreleasepool { document.page(at: index).map(displayedSize) ?? .zero }
+    }
     lock.lock()
     defer { lock.unlock() }
     let id = nextId
     nextId += 1
-    documents[id] = document
+    documents[id] = Doc(document: document, sizes: sizes)
     return id
   }
 
-  private static func document(_ docId: Int32) -> PDFDocument? {
+  private static func doc(_ docId: Int32) -> Doc? {
     lock.lock()
     defer { lock.unlock() }
     return documents[docId]
   }
 
+  private static func pageSize(_ docId: Int32, _ page: Int32) -> CGSize {
+    guard let sizes = doc(docId)?.sizes, sizes.indices.contains(Int(page)) else { return .zero }
+    return sizes[Int(page)]
+  }
+
+  /// Only for the worker.
+  private static func document(_ docId: Int32) -> PDFDocument? {
+    doc(docId)?.document
+  }
+
+  /// Only for the worker.
   private static func pdfPage(_ docId: Int32, _ page: Int32) -> PDFPage? {
     guard let document = document(docId), page >= 0, Int(page) < document.pageCount else { return nil }
     return document.page(at: Int(page))

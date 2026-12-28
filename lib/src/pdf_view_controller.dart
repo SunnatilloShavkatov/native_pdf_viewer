@@ -14,14 +14,22 @@ import 'package:native_pdf_viewer/src/widgets/pdf_viewport.dart';
 /// A text selection on one page. [anchor] is the fixed end, [focus] follows the finger.
 @immutable
 class PdfSelection {
+  /// Creates a selection between two glyphs of [page].
   const new({required this.page, required this.anchor, required this.focus});
 
+  /// Zero-based page.
   final int page;
+
+  /// Index of the glyph where the selection began, in `PdfTextLayer.chars`.
   final int anchor;
+
+  /// Index of the glyph at the end that moves. Can be before [anchor].
   final int focus;
 
+  /// Index of the first selected glyph.
   int get start => anchor < focus ? anchor : focus;
 
+  /// Index of the last selected glyph, inclusive.
   int get end => anchor < focus ? focus : anchor;
 }
 
@@ -29,6 +37,16 @@ class PdfSelection {
 ///
 /// The selection (or the tapped highlight) turns into copied text, saved highlights, or deletions. It stays on one
 /// page: starting one on another page replaces the old one. Pages are zero-based.
+///
+/// ```dart
+/// final PdfViewController controller = PdfViewController();
+/// // Once PdfView(document: document, controller: controller) is shown:
+/// controller.jumpToPage(4); // the fifth page
+/// controller.setZoom(2);
+/// await controller.searcher.search('invoice');
+/// ```
+///
+/// Whoever creates a controller disposes it.
 class PdfViewController extends ChangeNotifier {
   PdfDocument? _document;
   PdfSelection? _selection;
@@ -134,6 +152,7 @@ class PdfViewController extends ChangeNotifier {
     }
   }
 
+  /// The selected text range, or null. See [selectedText] for its text.
   PdfSelection? get selection => _selection;
 
   /// Id of the saved highlight the user tapped, or null.

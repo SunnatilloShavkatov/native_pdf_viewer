@@ -5,6 +5,7 @@ import 'package:native_pdf_viewer/src/navigation/pdf_destination.dart';
 
 /// A tappable link area on a page. It has either a [uri] or a [destination] inside the document.
 class PdfLink {
+  /// Creates a link area. `PdfDocument.links` returns the ones of a page.
   const new({required this.rect, this.uri, this.destination});
 
   /// Schemes a tap may report. A PDF is untrusted input: `javascript:`, `file:`, `intent:` and app schemes are dropped.
@@ -32,6 +33,11 @@ class PdfLink {
 
   /// Area on the page, normalized 0..1 with a top-left origin.
   final Rect rect;
+
+  /// Web, mail or phone address with one of the [safeSchemes], or null for a link inside the document. It comes from the
+  /// PDF, so ask the user before opening it.
   final Uri? uri;
+
+  /// Target inside the document, or null for a link with a [uri].
   final PdfDestination? destination;
 }

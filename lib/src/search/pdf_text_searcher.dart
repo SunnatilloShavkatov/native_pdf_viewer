@@ -11,6 +11,7 @@ import 'package:native_pdf_viewer/src/search/pdf_text_match.dart';
 /// controller.searcher.next();
 /// ```
 class PdfTextSearcher extends ChangeNotifier {
+  /// Created by `PdfViewController`.
   @internal
   new({required this._document, required this._startPage, required this._onShow});
 
@@ -37,6 +38,7 @@ class PdfTextSearcher extends ChangeNotifier {
   /// Matches found so far, in document order.
   List<PdfTextMatch> get matches => List<PdfTextMatch>.unmodifiable(_matches);
 
+  /// Number of [matches] found so far.
   int get matchCount => _matches.length;
 
   /// True when the search stopped at [maxMatches] and the document may hold more.
@@ -45,10 +47,13 @@ class PdfTextSearcher extends ChangeNotifier {
   /// Index of the match shown now, or -1.
   int get currentIndex => _currentIndex;
 
+  /// The match shown now, or null.
   PdfTextMatch? get currentMatch => _currentIndex < 0 ? null : _matches[_currentIndex];
 
+  /// True while pages are still being searched. [matches] grows meanwhile.
   bool get isSearching => _isSearching;
 
+  /// Matches found so far on the zero-based [page].
   List<PdfTextMatch> matchesOnPage(int page) => _byPage[page] ?? const <PdfTextMatch>[];
 
   /// Finds [query] in the whole document, page by page, and shows the first match from the current page on.

@@ -153,6 +153,72 @@ void main() {
     expect(find.byType(PdfView), findsOneWidget);
   });
 
+  testWidgets('reports every opening once, also after a retry', (WidgetTester tester) async {
+    final List<PdfDocument> loaded = <PdfDocument>[];
+    final List<Object> errors = <Object>[];
+    late VoidCallback retry;
+    PdfLoader loader() => PdfLoader.file(
+      '/a.pdf',
+      builder: (_, _) => const Text('open'),
+      errorBuilder: (_, _, VoidCallback again) {
+        retry = again;
+        return const Text('failed');
+      },
+      onLoaded: loaded.add,
+      onError: (Object error, StackTrace _) => errors.add(error),
+    );
+    await _pump(tester, loader());
+    native.openings.single.completeError(const PdfException('damaged'));
+    await tester.pump();
+    expect(errors, <Object>[isA<PdfException>()]);
+    expect(loaded, isEmpty);
+
+    retry();
+    native.openings.last.complete(2);
+    await tester.pump();
+    await _pump(tester, loader());
+    expect(loaded.single.pageCount, 2);
+    expect(errors, hasLength(1));
+  });
+
+  testWidgets('does not report an outdated opening', (WidgetTester tester) async {
+    int calls = 0;
+    await _pump(tester, PdfLoader.file('/a.pdf', onLoaded: (_) => calls++, onError: (_, _) => calls++));
+    await tester.pumpWidget(const SizedBox());
+    native.openings.single.complete(1);
+    await tester.pump();
+    expect(calls, 0);
+    expect(native.closed, <int>[1]);
+  });
+
+  testWidgets('the controller can navigate in onLoaded', (WidgetTester tester) async {
+    final PdfViewController controller = PdfViewController();
+    addTearDown(controller.dispose);
+    await _pump(
+      tester,
+      PdfLoader.file(
+        '/a.pdf',
+        builder: (_, PdfDocument document) => PdfView(document: document, controller: controller),
+        onLoaded: (_) => controller.jumpToPage(1),
+      ),
+    );
+    native.openings.single.complete(1);
+    await _settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(controller.currentPage, 1);
+  });
+
+  testWidgets('an error thrown by onLoaded is not shown as a failed opening', (WidgetTester tester) async {
+    await _pump(
+      tester,
+      PdfLoader.file('/a.pdf', builder: (_, _) => const Text('open'), onLoaded: (_) => throw StateError('app')),
+    );
+    native.openings.single.complete(1);
+    await tester.pump();
+    expect(tester.takeException(), isStateError);
+    expect(find.text('open'), findsOneWidget);
+  });
+
   testWidgets('opens bytes', (WidgetTester tester) async {
     await _pump(tester, PdfLoader.bytes(Uint8List(1), builder: (_, _) => const Text('open')));
     native.openings.single.complete(1);
