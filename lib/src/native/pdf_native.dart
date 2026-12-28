@@ -25,7 +25,7 @@ int checkOpened(int id, String source) {
   throw PdfException('Cannot open PDF: $source');
 }
 
-/// Native PDF operations. Android goes through JNI, iOS through FFI. Tests replace [instance].
+/// Native PDF operations. Android goes through JNI, iOS and macOS through FFI. Tests replace [instance].
 abstract interface class PdfNative {
   static PdfNative? _instance;
 
@@ -38,10 +38,10 @@ abstract interface class PdfNative {
     if (Platform.isAndroid) {
       return AndroidPdfNative();
     }
-    if (Platform.isIOS) {
+    if (Platform.isIOS || (Platform.isMacOS && DarwinPdfNative.isLinked)) {
       return DarwinPdfNative();
     }
-    throw UnsupportedError('native_pdf_viewer supports Android and iOS only.');
+    throw UnsupportedError('native_pdf_viewer supports Android, iOS and macOS only, and not flutter test.');
   }
 
   /// Returns a document id. Throws `PdfException` when the file cannot be opened and `PdfPasswordException` when

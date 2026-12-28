@@ -7,7 +7,7 @@ metadata:
 
 # native_pdf_viewer
 
-Renders PDFs natively on Android and iOS. Everything public comes from one import:
+Renders PDFs natively on Android, iOS and macOS. Everything public comes from one import:
 
 ```dart
 import 'package:native_pdf_viewer/native_pdf_viewer.dart';
@@ -20,16 +20,20 @@ before you use it. A complete book reader page: [references/book-reader.md](refe
 
 ## Before you start
 
-- Platforms: Android (minSdk 24) and iOS (15.0) only. An app that imports the package does
-  not compile for the web. On macOS, Windows and Linux no document opens (`UnsupportedError`).
+- Platforms: Android (minSdk 24), iOS (15.0) and macOS (12.0) only. An app that imports the package does
+  not compile for the web. On Windows and Linux no document opens (`UnsupportedError`).
 - Needs Flutter 3.47.0 and Dart 3.13.0 or newer. Install with
   `flutter pub add native_pdf_viewer material_ui`.
 - The package uses Material from `package:material_ui/material_ui.dart`. In new code import that, not
   `package:flutter/material.dart`. For an app that still uses the latter see
   [below](#apps-that-use-packagefluttermaterialdart).
-- iOS needs Swift Package Manager, which Flutter uses by default. There is no CocoaPods support.
+- iOS and macOS need Swift Package Manager, which Flutter uses by default. There is no CocoaPods support.
 - `openUrl` on Android needs `<uses-permission android:name="android.permission.INTERNET"/>` in the app's
   `android/app/src/main/AndroidManifest.xml`. The plugin does not add it.
+- `openUrl` on macOS needs `<key>com.apple.security.network.client</key><true/>` in both
+  `macos/Runner/DebugProfile.entitlements` and `macos/Runner/Release.entitlements` (App Sandbox). Without it the download
+  throws `PdfException`. `openFile` reads only files the sandbox lets the app read.
+- Mouse, trackpad and keyboard work without an option: [input](references/api.md#input).
 - Assets must be listed under `flutter: assets:` in the app's `pubspec.yaml`.
 
 ## Rules
@@ -303,4 +307,5 @@ With the Dart MCP server, `read_package_uris` reads the version the app uses, wi
 When you search the source, look for `const new url(`, not `PdfLoader.url(`: constructors are declared with `new`. Calls are
 written as usual.
 
-After a change, run `dart analyze` and check the page on an Android and an iOS device or simulator.
+After a change, run `dart analyze` and check the page on an Android and an iOS device or simulator, and on macOS if the app
+supports it.

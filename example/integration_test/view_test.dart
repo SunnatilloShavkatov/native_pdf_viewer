@@ -45,10 +45,11 @@ void main() {
     Offset at(Offset point) => page().topLeft + Offset(point.dx * page().width, point.dy * page().height);
     final Offset word = at(layer.rectsBetween(title.start, title.end).single.center);
 
-    await tester.tapAt(at(const Offset(0.5, 0.97)));
+    // The bottom of the page is below the edge of a desktop window.
+    await tester.tapAt(at(const Offset(0.5, 0.02)));
     await waitFor(tester, () => taps.isNotEmpty);
     expect(taps.single.page, 0);
-    expect(taps.single.pagePosition!.dy, closeTo(0.97, 0.01));
+    expect(taps.single.pagePosition!.dy, closeTo(0.02, 0.01));
 
     await tester.longPressAt(word);
     await tester.pump(const Duration(milliseconds: 100));

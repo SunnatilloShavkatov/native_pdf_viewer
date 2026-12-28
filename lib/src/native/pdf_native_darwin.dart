@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:ffi' show Void;
+import 'dart:ffi';
 import 'dart:typed_data';
 
+import 'package:ffi/ffi.dart';
 import 'package:native_pdf_viewer/src/bindings/pdf_viewer_darwin.g.dart';
 import 'package:native_pdf_viewer/src/native/pdf_native.dart';
 import 'package:native_pdf_viewer/src/pdf_exception.dart';
@@ -9,6 +10,13 @@ import 'package:objective_c/objective_c.dart';
 
 /// [PdfNative] over FFI: Dart calls the Swift `PdfViewerApi` through the Objective-C runtime.
 class DarwinPdfNative implements PdfNative {
+  /// False in a process without the plugin, like `flutter test` on a Mac.
+  static bool get isLinked {
+    final Pointer<Void> Function(Pointer<Utf8>) getClass = DynamicLibrary.process()
+        .lookupFunction<Pointer<Void> Function(Pointer<Utf8>), Pointer<Void> Function(Pointer<Utf8>)>('objc_getClass');
+    return using((Arena arena) => getClass('PdfViewerApi'.toNativeUtf8(allocator: arena)) != nullptr);
+  }
+
   @override
   Future<int> openFile(String path, {String? password}) async {
     final Completer<int> completer = Completer<int>();

@@ -7,7 +7,7 @@ A small book reader that shows what `native_pdf_viewer` can do.
 - **Navigation:** a slider, "go to page", bookmarks, the table of contents, and search.
 - **Display:** light, sepia, night and black colors; pages (two side by side in landscape) or continuous scrolling;
   hidden margins for larger text.
-- **Text:** a long press selects text to copy or highlight. Highlights stay between launches, except in protected files.
+- **Text:** a long press or a mouse drag selects text to copy or highlight. Highlights stay between launches, except in protected files.
 
 The password of the protected book is `demo`.
 
@@ -16,7 +16,7 @@ The commands need a clone of the repository; the published package contains only
 ```bash
 flutter run
 flutter test                    # widget tests, no device needed
-flutter test integration_test   # native side, on a device or emulator
+flutter test integration_test   # native side, on a device, emulator or Mac
 ```
 
 | File                                     | Contents                                              |

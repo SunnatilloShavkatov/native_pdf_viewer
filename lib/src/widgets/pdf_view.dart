@@ -1,13 +1,17 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:native_pdf_viewer/src/navigation/pdf_destination.dart';
 import 'package:native_pdf_viewer/src/navigation/pdf_link.dart';
 import 'package:native_pdf_viewer/src/pdf_document.dart';
 import 'package:native_pdf_viewer/src/pdf_view_controller.dart';
+import 'package:native_pdf_viewer/src/text/pdf_text_layer.dart';
 import 'package:native_pdf_viewer/src/util/pdf_crop.dart';
+import 'package:native_pdf_viewer/src/util/report_error.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_continuous_pages.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_cropped_page.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_page_layout.dart';
@@ -15,6 +19,7 @@ import 'package:native_pdf_viewer/src/widgets/pdf_page_theme.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_page_view.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_pages.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_scroll_head.dart';
+import 'package:native_pdf_viewer/src/widgets/pdf_shortcuts.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_single_pages.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_tap_details.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_toolbars.dart';
@@ -40,6 +45,10 @@ enum PdfLayoutMode {
 /// Tap a saved highlight to get a delete button, or a link to follow it. Pinch to zoom.
 ///
 /// Fills its parent, so give it a bounded size. Does not dispose [document] or [controller].
+///
+/// With a mouse, drag to select text and turn the wheel with cmd or ctrl to zoom. A focused view (it takes the focus
+/// on a click, and on desktop also when nothing else has it) handles cmd/ctrl with C, A, +, - and 0, and Page Up,
+/// Page Down, the arrows and Escape.
 ///
 /// ```dart
 /// PdfView(document: document, controller: controller)
@@ -177,6 +186,21 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
   /// Zoom a double tap goes to.
   static const double _doubleTapZoom = 2;
 
+  /// One press of a zoom key.
+  static const double _keyZoomFactor = 1.25;
+
+  /// Logical pixels an arrow key scrolls.
+  static const double _arrowStep = 50;
+
+  /// Share of the view that Page Up and Page Down scroll. The rest stays visible, so the reader keeps the line.
+  static const double _pageStep = 0.9;
+
+  /// A trackpad reports small changes of scale also while two fingers only scroll.
+  static const double _pinchSlop = 0.02;
+
+  /// The wheel has no end event, so the pages are rendered again once it is quiet for this long.
+  static const Duration _wheelSettleDelay = Duration(milliseconds: 150);
+
   PdfViewController? _ownController;
   GlobalKey<PdfPagesState<PdfPages>> _pagesKey = GlobalKey<PdfPagesState<PdfPages>>();
   final GlobalKey _viewKey = GlobalKey();
@@ -215,6 +239,12 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
   double _pinchStartDistance = 0;
   double _pinchStartZoom = pdfMinZoom;
   Offset _pinchCenter = Offset.zero;
+
+  /// True while two fingers zoom on a trackpad. They are not in [_pointers].
+  bool _isTrackpadPinching = false;
+  double _trackpadStartScale = 1;
+  Timer? _wheelSettle;
+  final FocusNode _focus = FocusNode(debugLabel: 'PdfView');
 
   PdfViewController get _controller => widget.controller ?? (_ownController ??= PdfViewController());
 
@@ -280,6 +310,8 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
     _detach(widget.controller ?? _ownController);
     _ownController?.dispose();
     _zoomAnimation.dispose();
+    _wheelSettle?.cancel();
+    _focus.dispose();
     _position.dispose();
     super.dispose();
   }
@@ -310,7 +342,7 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
     if (!mounted || document != widget.document || crop == _crop || (crop != pdfFullPage && !widget.cropMargins)) {
       return;
     }
-    _isCropWaiting = _pointers.isNotEmpty || (_pagesKey.currentState?.isScrolling ?? false);
+    _isCropWaiting = _pointers.isNotEmpty || _isTrackpadPinching || (_pagesKey.currentState?.isScrolling ?? false);
     if (_isCropWaiting) {
       return;
     }
@@ -504,6 +536,15 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
 
   void _onPointerDown(PointerDownEvent event) {
     _pointers[event.pointer] = event.localPosition;
+    if (event.kind == PointerDeviceKind.mouse) {
+      // Not for a finger: it would close the keyboard of a text field next to the view. After the event, because a text
+      // field that loses the focus to a click outside hands it to its scope.
+      scheduleMicrotask(() {
+        if (mounted) {
+          _focus.requestFocus();
+        }
+      });
+    }
     // The scroll view hears about the finger first and has already stopped.
     _isTapBlocked = _pointers.length > 1 || _hasJustStopped || (_pagesKey.currentState?.isScrolling ?? false);
     if (_pointers.length == 2) {
@@ -551,8 +592,132 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
     _cropIfWaiting();
   }
 
+  /// Two fingers on a trackpad scroll and zoom in one gesture. Scrolling is left to the scroll views until they zoom.
+  void _onTrackpadUpdate(PointerPanZoomUpdateEvent event) {
+    if (!_isTrackpadPinching) {
+      if ((event.scale - 1).abs() < _pinchSlop) {
+        return;
+      }
+      _zoomAnimation.stop();
+      _pinchStartZoom = _zoom;
+      _trackpadStartScale = event.scale;
+      setState(() => _isTrackpadPinching = true);
+      return;
+    }
+    final double zoom = zoomForPinch(
+      startZoom: _pinchStartZoom,
+      startDistance: _trackpadStartScale,
+      distance: event.scale,
+      maxZoom: widget.maxZoom,
+    );
+    _applyZoom(zoom, from: event.localPosition, to: event.localPosition + event.localPanDelta);
+  }
+
+  void _onTrackpadEnd(PointerPanZoomEndEvent _) {
+    if (_isTrackpadPinching) {
+      _isTrackpadPinching = false;
+      _settleZoom();
+    }
+    _cropIfWaiting();
+  }
+
+  /// Claims the wheel before the scroll views when it should zoom.
+  void _onPointerSignal(PointerSignalEvent event) {
+    final HardwareKeyboard keyboard = HardwareKeyboard.instance;
+    if (event is PointerScrollEvent && (keyboard.isMetaPressed || keyboard.isControlPressed)) {
+      GestureBinding.instance.pointerSignalResolver.register(event, _onZoomWheel);
+    }
+  }
+
+  void _onZoomWheel(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) {
+      return;
+    }
+    _zoomAnimation.stop();
+    final double zoom = _clampZoom(_zoom * exp(-event.scrollDelta.dy / kDefaultMouseScrollToScaleFactor));
+    _applyZoom(zoom, from: event.localPosition, to: event.localPosition);
+    _wheelSettle?.cancel();
+    _wheelSettle = Timer(_wheelSettleDelay, _settleZoom);
+  }
+
+  /// Keys that change nothing here are left to the app, for example Escape to close a dialog.
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    final Size view = _viewKey.currentContext?.size ?? Size.zero;
+    final Offset page = (widget.scrollDirection == Axis.vertical ? Offset(0, view.height) : Offset(view.width, 0));
+    // A held key repeats faster than the animation runs.
+    final bool animate = event is! KeyRepeatEvent;
+    switch (keyActionFor(event)) {
+      case null:
+        return KeyEventResult.ignored;
+      case PdfKeyAction.copy:
+        if (_controller.selectedText == null) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(_controller.copySelection());
+      case PdfKeyAction.selectAll:
+        if (!widget.enableTextSelection) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(_selectAll());
+      case PdfKeyAction.clearSelection:
+        if (_controller.selection == null && _controller.activeHighlightId == null) {
+          return KeyEventResult.ignored;
+        }
+        _controller.clearSelection();
+      case PdfKeyAction.zoomIn:
+        zoomTo(_zoom * _keyZoomFactor);
+      case PdfKeyAction.zoomOut:
+        zoomTo(_zoom / _keyZoomFactor);
+      case PdfKeyAction.resetZoom:
+        zoomTo(pdfMinZoom);
+      case PdfKeyAction.pageUp:
+        _scrollOrTurn(page * -_pageStep, animate: animate);
+      case PdfKeyAction.pageDown:
+        _scrollOrTurn(page * _pageStep, animate: animate);
+      case PdfKeyAction.scrollUp:
+        _scrollOrTurn(const Offset(0, -_arrowStep), animate: animate);
+      case PdfKeyAction.scrollDown:
+        _scrollOrTurn(const Offset(0, _arrowStep), animate: animate);
+      case PdfKeyAction.scrollLeft:
+        _scrollOrTurn(const Offset(-_arrowStep, 0), animate: animate);
+      case PdfKeyAction.scrollRight:
+        _scrollOrTurn(const Offset(_arrowStep, 0), animate: animate);
+    }
+    return KeyEventResult.handled;
+  }
+
+  void _scrollOrTurn(Offset delta, {required bool animate}) {
+    final PdfPagesState<PdfPages>? pages = _pagesKey.currentState;
+    if (pages != null && widget.document.pageCount > 0 && !pages.scrollBy(delta, animate: animate)) {
+      pages.turn(_page, delta.dx + delta.dy > 0 ? 1 : -1, animate: true);
+    }
+  }
+
+  /// Selects the text of the page with the selection, or of the current page.
+  Future<void> _selectAll() async {
+    if (_controller.selection != null) {
+      _controller.selectAll();
+      return;
+    }
+    final PdfDocument document = widget.document;
+    final int page = _page;
+    if (document.pageCount == 0) {
+      return;
+    }
+    try {
+      final PdfTextLayer layer = await document.textLayer(page);
+      if (mounted && document == widget.document && widget.enableTextSelection) {
+        _controller.selectPage(page, layer);
+      }
+    } on Object catch (error, stack) {
+      if (mounted && document == widget.document) {
+        reportPdfError(error, stack, 'while selecting the text of page $page');
+      }
+    }
+  }
+
   void _cropIfWaiting() {
-    if (_isCropWaiting && _pointers.isEmpty) {
+    if (_isCropWaiting && _pointers.isEmpty && !_isTrackpadPinching) {
       unawaited(_updateCrop());
     }
   }
@@ -640,7 +805,7 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
       initialPage: _start?.page ?? _page,
       initialAnchor: _startAnchor,
       initialZoom: _zoom,
-      scrollEnabled: !_isPinching,
+      scrollEnabled: !_isPinching && !_isTrackpadPinching,
       pageBuilder: _buildPage,
       onMoved: _onMoved,
     ),
@@ -655,7 +820,7 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
       initialPage: _start?.page ?? _page,
       initialAnchor: _startAnchor,
       initialZoom: _zoom,
-      scrollEnabled: !_isPinching,
+      scrollEnabled: !_isPinching && !_isTrackpadPinching,
       pageBuilder: _buildPage,
       onMoved: _onMoved,
     ),
@@ -709,35 +874,55 @@ class _PdfViewState extends State<PdfView> with SingleTickerProviderStateMixin i
           onPointerMove: _onPointerMove,
           onPointerUp: _onPointerEnd,
           onPointerCancel: _onPointerEnd,
+          onPointerPanZoomUpdate: _onTrackpadUpdate,
+          onPointerPanZoomEnd: _onTrackpadEnd,
           child: NotificationListener<ScrollEndNotification>(
             onNotification: _onScrollEnd,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapUp: widget.onTap == null ? null : _onOutsideTap,
-              child: LayoutBuilder(builder: _pages),
+              child: Stack(
+                fit: StackFit.passthrough,
+                children: <Widget>[
+                  LayoutBuilder(builder: _pages),
+                  // On top, so it hears about the wheel before the scroll views, and lets everything through to them.
+                  Positioned.fill(
+                    child: Listener(behavior: HitTestBehavior.translucent, onPointerSignal: _onPointerSignal),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
-    return Stack(
-      children: <Widget>[
-        // Not positioned: it gives the stack its size when the parent sets only a maximum, like Scaffold.body.
-        if (filter == null) book else ColorFiltered(colorFilter: filter, child: book),
-        if (widget.showScrollHead && widget.document.pageCount > 1)
-          Positioned.fill(
-            child: PdfScrollHead(
-              position: _position,
-              pageCount: widget.document.pageCount,
-              axis: widget.scrollDirection,
-              onDrag: (double progress) => _pagesKey.currentState?.scrollTo(progress),
+    final bool isDesktop = isDesktopPlatform;
+    return Focus(
+      focusNode: _focus,
+      // On a phone the view stays out of the way of a D-pad and a screen reader.
+      autofocus: isDesktop,
+      skipTraversal: !isDesktop,
+      includeSemantics: isDesktop,
+      onKeyEvent: _onKey,
+      child: Stack(
+        children: <Widget>[
+          // Not positioned: it gives the stack its size when the parent sets only a maximum, like Scaffold.body.
+          if (filter == null) book else ColorFiltered(colorFilter: filter, child: book),
+          if (widget.showScrollHead && widget.document.pageCount > 1)
+            Positioned.fill(
+              child: PdfScrollHead(
+                position: _position,
+                pageCount: widget.document.pageCount,
+                axis: widget.scrollDirection,
+                onDrag: (double progress) => _pagesKey.currentState?.scrollTo(progress),
+              ),
             ),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (BuildContext context, Widget? child) => _toolbar(controller),
           ),
-        ListenableBuilder(
-          listenable: controller,
-          builder: (BuildContext context, Widget? child) => _toolbar(controller),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

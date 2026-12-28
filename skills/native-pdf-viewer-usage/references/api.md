@@ -98,8 +98,24 @@ const PdfView({
 | `onLinkTap`           | Gets an `http`, `https`, `mailto` or `tel` address. The viewer never opens one; without this callback the tap does nothing.                           |
 | `onTap`               | Not called for a link, a highlight, or a tap that clears a selection.                                                                                |
 
+### Input
+
 Built-in gestures: pinch to zoom, long press or double tap to select a word, tap a highlight to get a toolbar with a delete
 button, tap an internal link to follow it.
+
+| Mouse, trackpad, keyboard               | Effect                                                                                       |
+|-----------------------------------------|----------------------------------------------------------------------------------------------|
+| Mouse drag                              | Selects text on one page, unless `enableTextSelection` is false. It does not scroll.         |
+| Cmd or Ctrl + wheel, trackpad pinch     | Zooms around the pointer, from 1 to `maxZoom`.                                               |
+| Cmd + C                                 | `copySelection`. Left to the app when nothing is selected.                                   |
+| Cmd + A                                 | Selects all text of the page with the selection, or of the current page.                     |
+| Cmd + `+`, Cmd + `-`, Cmd + 0           | Zooms by 1.25; back to 1.                                                                    |
+| Page Up, Page Down                      | Scrolls 90% of the view, or turns the page in `single` and `spread`.                          |
+| Arrows                                  | Scroll 50 logical pixels, or turn the page when there is nothing to scroll in that direction. |
+| Escape                                  | `clearSelection`. Left to the app when nothing is selected.                                  |
+
+Shortcuts use Cmd on macOS and iOS, and Ctrl elsewhere. They need the keyboard focus: the view takes it on a mouse click, and
+on macOS also when it appears and nothing else has it. `ExcludeFocus` around the view turns them off.
 
 ## PdfViewController
 
@@ -337,7 +353,7 @@ bool get isWrongPassword                                                        
 | `PdfPasswordException` | The PDF needs a password, or the given one is wrong. Catch it before `PdfException`.                  |
 | `PdfException`         | The PDF cannot be opened, downloaded, rendered or read. `message` can contain a path or an address. |
 | `FlutterError`         | `openAsset` with an asset that is not in `pubspec.yaml`.                                              |
-| `UnsupportedError`     | A document is opened on macOS, Windows, Linux or in `flutter test`. `openUrl` downloads first, so in a test it throws `PdfException`. |
+| `UnsupportedError`     | A document is opened on Windows, Linux or in `flutter test`. `openUrl` downloads first, so in a test it throws `PdfException`. |
 | `StateError`           | The document is disposed, or the controller has no `PdfView`.                                        |
 | `RangeError`           | A page that does not exist in `jumpToPage`, `goTo` or `toggleBookmark`.                              |
 

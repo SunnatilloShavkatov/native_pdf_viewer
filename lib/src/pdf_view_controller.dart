@@ -230,6 +230,18 @@ class PdfViewController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Selects all text of [page]. [layer] must be the page's text layer. Used by `PdfView` when nothing is selected yet.
+  @internal
+  void selectPage(int page, PdfTextLayer layer) {
+    if (layer.isEmpty) {
+      return;
+    }
+    _layer = layer;
+    _activeHighlightId = null;
+    _selection = PdfSelection(page: page, anchor: 0, focus: layer.chars.length - 1);
+    notifyListeners();
+  }
+
   /// Selects all text of the selected page. Ignored when nothing is selected.
   void selectAll() {
     final PdfSelection? s = _selection;

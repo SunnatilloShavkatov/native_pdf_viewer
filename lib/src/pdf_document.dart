@@ -35,7 +35,7 @@ class PdfDocument extends ChangeNotifier {
   /// [cacheKey] defaults to path, size and modification time, so a changed file gets a fresh cache.
   ///
   /// Throws [PdfPasswordException] when the file needs a [password] or the given one is wrong, [PdfException] when it
-  /// cannot be read, and [UnsupportedError] outside Android and iOS.
+  /// cannot be read, and [UnsupportedError] outside Android, iOS and macOS.
   ///
   /// A document opened with a password never touches [cache]: its text and highlights would end up on disk without
   /// protection. That is so for every [password] that is not null, also when the file needs none.

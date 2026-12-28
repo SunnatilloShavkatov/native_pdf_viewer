@@ -7,7 +7,7 @@ Guidance for AI coding agents working in this repository. `CLAUDE.md` imports th
 `native_pdf_viewer` is a Flutter **plugin** (v0.5.0) that renders PDFs natively and adds text selection, copy, highlights, and optional caching.
 
 - Android: `PdfRenderer` for pages, PDFBox (`com.tom-roush:pdfbox-android`) for text, bridged with **JNI** (`package:jni`). Package `uz.plugin.native_pdf_viewer`, minSdk 24.
-- iOS: PDFKit, bridged with **FFI** (`package:objective_c`). Min iOS 15.0.
+- iOS and macOS: PDFKit, bridged with **FFI** (`package:objective_c`). One shared source in `darwin/` (`sharedDarwinSource`); only imports and JPEG encoding differ. Min iOS 15.0, macOS 12.0.
 - Cache: `hive_ce` via `HivePdfCache`; `NoPdfCache` is the default.
 
 Public API is exported from `lib/native_pdf_viewer.dart`. Everything under `lib/src/` is internal.
@@ -25,8 +25,8 @@ Public API is exported from `lib/native_pdf_viewer.dart`. Everything under `lib/
 | `lib/src/cache/`                                       | `PdfCache` interface, `NoPdfCache`, `HivePdfCache`.                                       |
 | `lib/src/text/`, `lib/src/highlight/`, `lib/src/util/` | Text layer model, highlight model, LRU cache.                                             |
 | `android/src/main/kotlin/uz/plugin/native_pdf_viewer/` | Kotlin side: `PdfViewerApi` facade, plugin, document host, text extractor, callbacks.     |
-| `ios/native_pdf_viewer/Sources/`                       | Swift plugin and API; `native_pdf_viewer_c/` holds the C header and Objective-C wrapper.  |
-| `tool/`                                                | Binding generators: `ffigen.dart` (iOS), `jnigen.dart` (Android).                         |
+| `darwin/native_pdf_viewer/Sources/`                    | Swift plugin and API; `native_pdf_viewer_c/` holds the C header and Objective-C wrapper.  |
+| `tool/`                                                | Binding generators: `ffigen.dart` (iOS and macOS), `jnigen.dart` (Android).               |
 | `example/`                                             | Demo app; `example/assets/sample.pdf`.                                                    |
 | `skills/`                                              | Agent skill and API reference shipped with the package. See [Docs](#docs).                |
 | `test/`                                                | Unit tests for the text layer and selection controller.                                   |
@@ -38,29 +38,36 @@ flutter pub get
 flutter test
 dart analyze
 dart format --line-length 120 lib test   # analysis_options sets page_width 120
-cd example && flutter run                # manual check on a device or simulator
+cd example && flutter run                # manual check on a device, simulator or Mac
+cd example && flutter test integration_test/native_test.dart -d macos   # native side without a device; one file per run, with the window in front
 ```
 
 Binding regeneration (only when the native API changes):
 
 ```bash
-dart run tool/ffigen.dart                # iOS: from pdf_viewer_api.h
+dart run tool/ffigen.dart                # iOS and macOS: from pdf_viewer_api.h
 cd example/android && ./gradlew :native_pdf_viewer:compileDebugKotlin && cd ../..
 dart run tool/jnigen.dart                # Android: from compiled Kotlin
 ```
 
 ## Rules for changes
 
-1. **Native API first.** If a feature needs new native behavior, change the Kotlin and Swift/ObjC sources, regenerate bindings, then update `PdfNative` and both implementations together. Never let the Android and iOS implementations drift apart in behavior.
+1. **Native API first.** If a feature needs new native behavior, change the Kotlin and Swift/ObjC sources, regenerate bindings, then update `PdfNative` and both implementations together. Never let the Android and Darwin implementations drift apart in behavior.
 2. **Generated files.** Never edit `*.g.dart` or the generated `pdf_viewer_darwin.m`. Change the source header or the generator and regenerate.
 3. **Keep the public surface small.** Anything not exported from `lib/native_pdf_viewer.dart` is private. Do not export `src/` internals without a reason.
 4. **Keep the cache contract.** `PdfCache` implementations must work with `NoPdfCache` semantics: a cache miss returns `null` or an empty list, and a write never throws into the viewer. Cache keys must change when the document content changes.
 5. **Dispose resources.** `PdfDocument` must be disposed by its owner; the native document is closed in `dispose()`. Do not add paths that leak native handles.
 6. **Errors.** Throw `PdfException` for user-facing failures. Do not swallow native errors silently.
 7. **Dart style.** Null safety, explicit types on public APIs, `final` by default, and the lints from `analysis_lints`. Follow the existing style: primary-constructor-like declarations are used in several files; match the file you are editing.
-8. **Tests.** Add or update tests in `test/` for any change to selection, text layers, highlights, or the cache. Pure Dart logic should be testable without a device.
+8. **Tests.** Add or update tests in `test/` for any change to selection, text layers, highlights, input, or the cache. Pure Dart logic should be testable without a device.
 9. **Don't bump versions or the changelog** unless the task is a release. `CHANGELOG.md` currently has a placeholder entry; if you add a real entry, keep it short.
 10. **Do not publish `CLAUDE.md`/`AGENTS.md`.** They are listed in `.pubignore`; keep it that way.
+
+## Desktop input
+
+- Touch behavior stays as it is. Mouse-only recognizers use `supportedDevices`; a trackpad arrives as `PointerPanZoom` events.
+- Keys are mapped in `lib/src/widgets/pdf_shortcuts.dart`. A key without an effect returns `KeyEventResult.ignored`.
+- `PdfView` takes the focus on a mouse click and never on a touch, which would close the keyboard of the app.
 
 ## Docs
 

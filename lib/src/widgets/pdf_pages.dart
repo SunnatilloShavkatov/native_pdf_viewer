@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:native_pdf_viewer/src/pdf_document.dart';
 
@@ -70,6 +72,10 @@ abstract class PdfPagesState<T extends PdfPages> extends State<T> {
     return true;
   }
 
+  /// Scrolls by [delta] logical pixels along one axis, as far as the pages reach. Returns false when a key for that
+  /// direction should turn the page instead.
+  bool scrollBy(Offset delta, {required bool animate});
+
   /// True while the pages move, by the user or on request.
   bool get isScrolling;
 
@@ -81,6 +87,17 @@ abstract class PdfPagesState<T extends PdfPages> extends State<T> {
 
   static const Duration animationDuration = Duration(milliseconds: 250);
   static const Curve animationCurve = Curves.easeInOut;
+}
+
+/// Scrolls [controller] by [delta] as far as its content reaches. Returns false when it is already at that end.
+bool scrollPdfBy(ScrollController controller, double delta, {required bool animate}) {
+  final ScrollPosition position = controller.position;
+  final double target = (position.pixels + delta).clamp(position.minScrollExtent, position.maxScrollExtent);
+  if ((target - position.pixels).abs() < 0.5) {
+    return false;
+  }
+  unawaited(movePdfScroll(controller, target, animate: animate));
+  return true;
 }
 
 /// Moves [controller] to [offset], animated or at once. Completes when it stops, also when the user stops it.

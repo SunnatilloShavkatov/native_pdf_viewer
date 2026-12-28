@@ -2,19 +2,21 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:native_pdf_viewer/src/highlight/pdf_highlight.dart';
 import 'package:native_pdf_viewer/src/navigation/pdf_link.dart';
 import 'package:native_pdf_viewer/src/pdf_document.dart';
 import 'package:native_pdf_viewer/src/pdf_view_controller.dart';
 import 'package:native_pdf_viewer/src/search/pdf_text_match.dart';
+import 'package:native_pdf_viewer/src/text/pdf_glyph_search.dart';
 import 'package:native_pdf_viewer/src/text/pdf_text_layer.dart';
 import 'package:native_pdf_viewer/src/util/report_error.dart';
 import 'package:native_pdf_viewer/src/widgets/pdf_overlay_painter.dart';
 
 /// One page: the rendered image, SelectableText-like selection (double tap or long press to select a word,
-/// drag the handles to adjust), and saved highlights, search matches and links on top. Tapping a highlight picks it
-/// for deletion.
+/// drag the handles to adjust; a mouse also selects by dragging), and saved highlights, search matches and links on
+/// top. Tapping a highlight picks it for deletion.
 class PdfPageView extends StatefulWidget {
   const new({
     super.key,
@@ -88,6 +90,18 @@ class _PdfPageViewState extends State<PdfPageView> {
   int? _dragFixed;
   PdfSelection? _pressedWord;
 
+  /// Everything but a mouse. Holding a mouse button still must not select a word: the drag that follows selects.
+  static final Set<PointerDeviceKind> _longPressDevices = PointerDeviceKind.values.toSet()
+    ..remove(PointerDeviceKind.mouse);
+  static const Set<PointerDeviceKind> _mouse = <PointerDeviceKind>{PointerDeviceKind.mouse};
+
+  /// Glyph where a mouse drag began, or null when none is going on.
+  int? _mouseAnchor;
+
+  /// False until a mouse drag reaches text, so that a drag in an empty margin selects nothing.
+  bool _isMouseSelecting = false;
+  MouseCursor _cursor = MouseCursor.defer;
+
   /// Boxes of the search matches on this page, computed once per result list.
   List<PdfTextMatch> _matches = const <PdfTextMatch>[];
   List<List<Rect>> _matchRects = const <List<Rect>>[];
@@ -121,6 +135,9 @@ class _PdfPageViewState extends State<PdfPageView> {
     _imageFailed = false;
     _layer = null;
     _links = const <PdfLink>[];
+    _mouseAnchor = null;
+    _isMouseSelecting = false;
+    _cursor = MouseCursor.defer;
     _matches = const <PdfTextMatch>[];
     _matchRects = const <List<Rect>>[];
     _loadTimer?.cancel();
@@ -250,6 +267,68 @@ class _PdfPageViewState extends State<PdfPageView> {
     }
   }
 
+  void _onMouseDragStart(DragStartDetails details) {
+    final PdfTextLayer? layer = _layer;
+    final Offset point = _normalize(details.localPosition);
+    _isMouseSelecting = false;
+    _mouseAnchor = layer == null ? null : glyphNearest(layer, point);
+    if (layer?.indexAt(point) == null) {
+      widget.controller.clearSelection();
+    } else {
+      _startMouseSelection();
+    }
+  }
+
+  void _startMouseSelection() {
+    if ((_layer, _mouseAnchor) case (final PdfTextLayer layer, final int anchor)) {
+      _isMouseSelecting = true;
+      widget.controller.startSelection(widget.page, layer, anchor);
+    }
+  }
+
+  void _onMouseDragUpdate(DragUpdateDetails details) {
+    final PdfTextLayer? layer = _layer;
+    final RenderBox? box = _pageKey.currentContext?.findRenderObject() as RenderBox?;
+    if (_mouseAnchor == null || layer == null || box == null) {
+      return;
+    }
+    // Not the local position: the wheel can scroll the page during the drag.
+    final int? index = glyphNearest(layer, _normalize(box.globalToLocal(details.globalPosition)));
+    if (index == null) {
+      return;
+    }
+    if (!_isMouseSelecting && index != _mouseAnchor) {
+      _startMouseSelection();
+    }
+    if (_isMouseSelecting && widget.controller.selection?.page == widget.page) {
+      widget.controller.extendSelection(index);
+    }
+  }
+
+  void _onMouseDragEnd() {
+    _mouseAnchor = null;
+    _isMouseSelecting = false;
+  }
+
+  void _onHover(PointerHoverEvent event) {
+    final MouseCursor cursor = _cursorAt(_normalize(event.localPosition));
+    if (cursor != _cursor) {
+      setState(() => _cursor = cursor);
+    }
+  }
+
+  MouseCursor _cursorAt(Offset point) {
+    final bool isClickable =
+        _links.any((PdfLink link) => link.rect.contains(point)) ||
+        widget.document
+            .highlightsForPage(widget.page)
+            .any((PdfHighlight highlight) => highlight.rects.any((Rect rect) => rect.contains(point)));
+    if (isClickable) {
+      return SystemMouseCursors.click;
+    }
+    return widget.enableTextSelection && _layer?.indexAt(point) != null ? SystemMouseCursors.text : MouseCursor.defer;
+  }
+
   void _onHandleDragStart(bool isStartHandle) {
     final PdfSelection? selection = widget.controller.selection;
     if (selection == null || selection.page != widget.page) {
@@ -308,17 +387,20 @@ class _PdfPageViewState extends State<PdfPageView> {
       top: center.dy - _handleSize / 2,
       width: _handleSize,
       height: _handleSize,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onPanStart: (DragStartDetails _) => _onHandleDragStart(isStartHandle),
-        onPanUpdate: _onHandleDragUpdate,
-        onPanEnd: (DragEndDetails _) => _onHandleDragEnd(),
-        onPanCancel: _onHandleDragEnd,
-        child: Center(
-          child: Container(
-            width: _handleDot,
-            height: _handleDot,
-            decoration: BoxDecoration(color: widget.selectionColor, shape: BoxShape.circle),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.grab,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanStart: (DragStartDetails _) => _onHandleDragStart(isStartHandle),
+          onPanUpdate: _onHandleDragUpdate,
+          onPanEnd: (DragEndDetails _) => _onHandleDragEnd(),
+          onPanCancel: _onHandleDragEnd,
+          child: Center(
+            child: Container(
+              width: _handleDot,
+              height: _handleDot,
+              decoration: BoxDecoration(color: widget.selectionColor, shape: BoxShape.circle),
+            ),
           ),
         ),
       ),
@@ -333,40 +415,61 @@ class _PdfPageViewState extends State<PdfPageView> {
     // Either callback makes a single tap wait for a second one, so both are left out when there is no use for it.
     onDoubleTapDown: _usesDoubleTap ? (TapDownDetails details) => _lastTap = details : null,
     onDoubleTap: _usesDoubleTap ? _onDoubleTap : null,
-    onLongPressStart: widget.enableTextSelection ? _onLongPressStart : null,
-    onLongPressMoveUpdate: widget.enableTextSelection ? _onLongPressMoveUpdate : null,
-    child: ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[widget.controller, widget.controller.searcher, widget.document]),
-      builder: (BuildContext context, Widget? child) {
-        final PdfSelection? selection = widget.controller.selection;
-        final PdfTextLayer? layer = _layer;
-        final List<Rect> selected = selection != null && selection.page == widget.page && layer != null
-            ? layer.rectsBetween(selection.start, selection.end)
-            : const <Rect>[];
-        final (List<Rect> matches, List<Rect> currentMatch) = _searchRects();
-        return Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            CustomPaint(
-              foregroundPainter: PdfOverlayPainter(
-                highlights: widget.document.highlightsForPage(widget.page),
-                selection: selected,
-                selectionColor: widget.selectionColor,
-                matches: matches,
-                currentMatch: currentMatch,
-                matchColor: widget.searchColor,
-                currentMatchColor: widget.currentSearchColor,
+    child: _textSelection(
+      ListenableBuilder(
+        listenable: Listenable.merge(<Listenable>[widget.controller, widget.controller.searcher, widget.document]),
+        builder: (BuildContext context, Widget? child) {
+          final PdfSelection? selection = widget.controller.selection;
+          final PdfTextLayer? layer = _layer;
+          final List<Rect> selected = selection != null && selection.page == widget.page && layer != null
+              ? layer.rectsBetween(selection.start, selection.end)
+              : const <Rect>[];
+          final (List<Rect> matches, List<Rect> currentMatch) = _searchRects();
+          return Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              CustomPaint(
+                foregroundPainter: PdfOverlayPainter(
+                  highlights: widget.document.highlightsForPage(widget.page),
+                  selection: selected,
+                  selectionColor: widget.selectionColor,
+                  matches: matches,
+                  currentMatch: currentMatch,
+                  matchColor: widget.searchColor,
+                  currentMatchColor: widget.currentSearchColor,
+                ),
+                child: child,
               ),
-              child: child,
-            ),
-            if (selected.isNotEmpty) ...<Widget>[
-              _handle(at: _scale(selected.first.bottomLeft), isStartHandle: true),
-              _handle(at: _scale(selected.last.bottomRight), isStartHandle: false),
+              if (selected.isNotEmpty) ...<Widget>[
+                _handle(at: _scale(selected.first.bottomLeft), isStartHandle: true),
+                _handle(at: _scale(selected.last.bottomRight), isStartHandle: false),
+              ],
             ],
-          ],
-        );
-      },
-      child: Image.memory(image, fit: BoxFit.fill, gaplessPlayback: true),
+          );
+        },
+        child: Image.memory(image, fit: BoxFit.fill, gaplessPlayback: true),
+      ),
+    ),
+  );
+
+  /// Long press for fingers and pens, dragging for a mouse. Scroll views ignore mouse drags, so the two do not compete.
+  Widget _textSelection(Widget child) => MouseRegion(
+    cursor: _cursor,
+    onHover: _onHover,
+    child: GestureDetector(
+      supportedDevices: _longPressDevices,
+      onLongPressStart: widget.enableTextSelection ? _onLongPressStart : null,
+      onLongPressMoveUpdate: widget.enableTextSelection ? _onLongPressMoveUpdate : null,
+      child: GestureDetector(
+        supportedDevices: _mouse,
+        // Selects from where the button went down, not from where the drag was recognized.
+        dragStartBehavior: DragStartBehavior.down,
+        onPanStart: widget.enableTextSelection ? _onMouseDragStart : null,
+        onPanUpdate: widget.enableTextSelection ? _onMouseDragUpdate : null,
+        onPanEnd: widget.enableTextSelection ? (DragEndDetails _) => _onMouseDragEnd() : null,
+        onPanCancel: widget.enableTextSelection ? _onMouseDragEnd : null,
+        child: child,
+      ),
     ),
   );
 
