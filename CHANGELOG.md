@@ -1,3 +1,7 @@
+## 0.3.0
+
+* `PdfLoader` shows a PDF with one widget: `PdfLoader.url`, `file`, `asset` or `bytes`. It opens the document, shows progress or an error with a retry button, and disposes the document. `builder`, `loadingBuilder` and `errorBuilder` change what is shown.
+
 ## 0.2.1
 
 * `HivePdfCache` opens faster and uses less memory: it loads a text layer, highlight or bookmark only when it is needed. Existing caches keep working.

@@ -15,5 +15,6 @@ export 'src/pdf_view_controller.dart';
 export 'src/search/pdf_text_match.dart';
 export 'src/search/pdf_text_searcher.dart';
 export 'src/text/pdf_text_layer.dart';
+export 'src/widgets/pdf_loader.dart';
 export 'src/widgets/pdf_page_theme.dart' show PdfPageTheme;
 export 'src/widgets/pdf_view.dart';

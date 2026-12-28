@@ -1,5 +1,5 @@
 group = "uz.plugin.native_pdf_viewer"
-version = "0.2.1"
+version = "0.3.0"
 
 buildscript {
     val kotlinVersion = "2.4.20"

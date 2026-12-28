@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository. `CLAUDE.md` imports th
 
 ## Project
 
-`native_pdf_viewer` is a Flutter **plugin** (v0.2.1) that renders PDFs natively and adds text selection, copy, highlights, and optional caching.
+`native_pdf_viewer` is a Flutter **plugin** (v0.3.0) that renders PDFs natively and adds text selection, copy, highlights, and optional caching.
 
 - Android: `PdfRenderer` for pages, PDFBox (`com.tom-roush:pdfbox-android`) for text, bridged with **JNI** (`package:jni`). Package `uz.plugin.native_pdf_viewer`, minSdk 24.
 - iOS: PDFKit, bridged with **FFI** (`package:objective_c`). Min iOS 15.0.
@@ -19,7 +19,7 @@ Public API is exported from `lib/native_pdf_viewer.dart`. Everything under `lib/
 | `lib/native_pdf_viewer.dart`                           | Public exports only. Add new public types here.                                          |
 | `lib/src/pdf_document.dart`                            | `PdfDocument`: open (file/bytes/asset/URL), render, text layers, highlights.             |
 | `lib/src/pdf_view_controller.dart`                     | `PdfViewController` and `PdfSelection`: selection, copy, highlight.                      |
-| `lib/src/widgets/`                                     | `PdfView` (toolbar, selection), `PdfPageView` (single page), overlay painter.            |
+| `lib/src/widgets/`                                     | `PdfView` (toolbar, selection), `PdfLoader` (opens and disposes), `PdfPageView`, painter. |
 | `lib/src/native/`                                      | `PdfNative` interface and `AndroidPdfNative` / `DarwinPdfNative` implementations.        |
 | `lib/src/bindings/`                                    | **Generated** JNI and FFI bindings. Do not hand-edit.                                    |
 | `lib/src/cache/`                                       | `PdfCache` interface, `NoPdfCache`, `HivePdfCache`.                                      |

@@ -38,9 +38,20 @@ Never import `package:native_pdf_viewer/src/...`.
 8. A PDF is untrusted input. Show the address from `onLinkTap` and ask the user before opening it.
 9. Never log or hardcode PDF passwords, `openUrl` headers, or the text of private documents. Use `https` URLs.
 
+## One widget
+
+To only show a PDF, use `PdfLoader`. It handles loading, errors with retry, early exit and disposal:
+
+```dart
+PdfLoader.url(uri, errorBuilder: (context, error, retry) => MyError(onRetry: retry))
+```
+
+Also `PdfLoader.file(path)`, `PdfLoader.asset(name)` and `PdfLoader.bytes(bytes)`. Pass `builder` to configure the
+`PdfView`. Never dispose the document it gives you.
+
 ## Complete page
 
-Start from this. It handles loading, errors, early exit and disposal.
+Use this when the page needs the document itself. It handles loading, errors, early exit and disposal.
 
 ```dart
 import 'package:material_ui/material_ui.dart';

@@ -15,6 +15,7 @@ A Flutter PDF viewer with native rendering, navigation, zoom, text search, text 
 
 - Open PDFs from a file path, bytes, a Flutter asset, or a URL.
 - Open password-protected PDFs.
+- Show a PDF with one widget that handles loading, errors and disposal.
 - Scroll continuously or page by page, vertically or horizontally.
 - Go to a page or bookmark, zoom from code, and drag the page indicator to move fast.
 - Read like a book: two pages side by side in landscape, hidden margins, and light, sepia, night or black colors.
@@ -42,7 +43,31 @@ flutter pub add native_pdf_viewer material_ui
 
 ## Usage
 
-### Show a PDF
+### Show a PDF in one line
+
+`PdfLoader` opens the PDF, shows progress or an error with a retry button, and disposes the document:
+
+```dart
+PdfLoader.url(Uri.parse('https://example.com/a.pdf'))
+PdfLoader.file(path)
+PdfLoader.asset('assets/sample.pdf')
+PdfLoader.bytes(bytes) // keep the same list between builds
+```
+
+Each takes the options of the matching `PdfDocument.open` method, and builders to change what is shown:
+
+```dart
+PdfLoader.url(
+  url,
+  builder: (context, document) => PdfView(document: document, controller: controller),
+  loadingBuilder: (context) => const MyProgress(),
+  errorBuilder: (context, error, retry) => MyError(onRetry: retry),
+)
+```
+
+The loader owns the document: do not dispose it in `builder`. Another source, `password` or `cacheKey` opens the document again.
+
+### Show a PDF with your own state
 
 ```dart
 import 'package:material_ui/material_ui.dart';
@@ -100,7 +125,7 @@ final doc = await PdfDocument.openAsset('assets/sample.pdf');
 final doc = await PdfDocument.openUrl(Uri.parse('https://example.com/a.pdf'));
 ```
 
-Always call `document.dispose()` when you are done with it.
+Always call `document.dispose()` when you are done with it. `PdfLoader` does it for you.
 
 `openUrl` stops after `timeout` (30 seconds) or `maxBytes` (200 MB); both can be changed.
 
