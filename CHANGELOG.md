@@ -8,6 +8,7 @@
 * A download header that is not valid throws a `PdfException` that does not contain its value.
 * Android: a Flutter engine that ends no longer closes the documents of another one, running out of memory while opening a document is reported instead of ending the app, and temporary copies left by a killed app are deleted at the next start.
 * iOS: page sizes are read once when a document opens, and a closed document is released off the main thread.
+* iOS: the package is built with Swift Package Manager only, and the podspec is removed. Flutter uses Swift Package Manager by default; an app that turned it off has to turn it on again.
 * All public members are documented. README: a guide for apps that use `syncfusion_flutter_pdfviewer`.
 
 ## 0.3.0

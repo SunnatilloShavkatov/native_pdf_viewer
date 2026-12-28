@@ -36,6 +36,8 @@ A Flutter PDF viewer with native rendering, navigation, zoom, text search, text 
 | Android  | API 24 (Android 7.0) |
 | iOS      | 15.0                 |
 
+On iOS the package needs Swift Package Manager, which Flutter uses by default. It does not support CocoaPods.
+
 ## Installation
 
 ```bash
