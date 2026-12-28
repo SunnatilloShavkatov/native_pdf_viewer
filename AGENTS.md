@@ -50,6 +50,16 @@ cd example/android && ./gradlew :native_pdf_viewer:compileDebugKotlin && cd ../.
 dart run tool/jnigen.dart                # Android: from compiled Kotlin
 ```
 
+Android release check (R8 removes classes that only Dart uses, and debug tests do not show it). The results are in logcat:
+
+```bash
+cd example && flutter build apk --release -t integration_test/native_test.dart
+adb install -r build/app/outputs/flutter-apk/app-release.apk
+adb shell am start -n uz.plugin.pdf_viewer_example/.MainActivity && adb logcat -s flutter
+```
+
+A new class in `tool/jnigen.dart` also needs a rule in `android/consumer-rules.pro`.
+
 ## Rules for changes
 
 1. **Native API first.** If a feature needs new native behavior, change the Kotlin and Swift/ObjC sources, regenerate bindings, then update `PdfNative` and both implementations together. Never let the Android and Darwin implementations drift apart in behavior.

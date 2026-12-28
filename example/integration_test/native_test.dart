@@ -93,9 +93,20 @@ void main() {
     expect(document.pageCount, 8);
     expect(await document.searchPage(1, 'search'), isNotEmpty);
     expect(await document.outline(), hasLength(4));
-    // Exactly as wide as asked, also with a high density screen.
-    final ui.Codec codec = await ui.instantiateImageCodec(await document.renderPage(0, width: 300));
-    expect((await codec.getNextFrame()).image.width, 300);
+  });
+
+  testWidgets('a rendered page is exactly as wide as asked', (WidgetTester tester) async {
+    final PdfDocument document = await open('guide.pdf');
+    for (final int page in <int>[0, 3, 5]) {
+      final Size size = document.pageSize(page);
+      for (int width = 100; width <= 1500; width += 77) {
+        final ui.Codec codec = await ui.instantiateImageCodec(await document.renderPage(page, width: width));
+        final ui.Image image = (await codec.getNextFrame()).image;
+        expect(image.width, width, reason: 'page $page');
+        expect(image.height, closeTo(width * size.height / size.width, 1.01), reason: 'page $page, width $width');
+        image.dispose();
+      }
+    }
   });
 
   testWidgets('a file that is not a PDF fails with PdfException', (WidgetTester tester) async {

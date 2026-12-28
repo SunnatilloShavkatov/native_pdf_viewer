@@ -2,6 +2,8 @@
 
 * macOS 12 or later is supported, with the same PDFKit code as iOS. An app that uses `openUrl` in the App Sandbox needs the entitlement `com.apple.security.network.client`.
 * `PdfView` selects text with a mouse drag, zooms with a trackpad pinch and cmd/ctrl + wheel, and handles the keys for copy, select all, zoom, pages, arrows and Escape. The cursor changes over text and links.
+* Android: PDFs open in release builds. R8 removed the classes that Dart calls through JNI, because the package had no keep rules.
+* iOS: a rendered page is exactly as wide as asked. Before, it could be one pixel narrower.
 * README and agent skill are rewritten for AI coding agents: facts, units, defaults, ownership and thrown errors. The skill has new references: `api.md` with the whole public API, and `book-reader.md` with a complete reader page.
 * Install the skill with `dart run skills@ get --package native_pdf_viewer --all`.
 * Dartdoc says what each member throws and when it returns null.

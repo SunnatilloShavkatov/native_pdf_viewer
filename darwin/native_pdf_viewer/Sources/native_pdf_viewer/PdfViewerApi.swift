@@ -186,8 +186,11 @@ public final class PdfViewerApi: NSObject {
         .representation(using: .jpeg, properties: [.compressionFactor: jpegQuality])
     }
   #else
+    /// A thumbnail keeps the shape of the page inside the given size and drops the fraction of a pixel. The extra
+    /// height makes the width decide, and the extra quarter keeps an inexact 300 from becoming 299.
     private static func renderJpeg(_ pdfPage: PDFPage, _ size: CGSize) -> Data? {
-      pdfPage.thumbnail(of: size, for: .cropBox).jpegData(compressionQuality: jpegQuality)
+      let limit = CGSize(width: size.width + 0.25, height: size.height + 2)
+      return pdfPage.thumbnail(of: limit, for: .cropBox).jpegData(compressionQuality: jpegQuality)
     }
   #endif
 
