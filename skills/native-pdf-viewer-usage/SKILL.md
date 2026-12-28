@@ -7,7 +7,7 @@ metadata:
 
 # native_pdf_viewer
 
-Renders PDFs natively on Android, iOS and macOS. Everything public comes from one import:
+Renders PDFs natively on Android, iOS, macOS, Windows and Linux. Everything public comes from one import:
 
 ```dart
 import 'package:native_pdf_viewer/native_pdf_viewer.dart';
@@ -20,14 +20,17 @@ before you use it. A complete book reader page: [references/book-reader.md](refe
 
 ## Before you start
 
-- Platforms: Android (minSdk 24), iOS (15.0) and macOS (12.0) only. An app that imports the package does
-  not compile for the web. On Windows and Linux no document opens (`UnsupportedError`).
+- Platforms: Android (minSdk 24), iOS (15.0), macOS (12.0), Windows and Linux (x64 and arm64, glibc). An app that imports
+  the package does not compile for the web.
 - Needs Flutter 3.47.0 and Dart 3.13.0 or newer. Install with
   `flutter pub add native_pdf_viewer material_ui`.
 - The package uses Material from `package:material_ui/material_ui.dart`. In new code import that, not
   `package:flutter/material.dart`. For an app that still uses the latter see
   [below](#apps-that-use-packagefluttermaterialdart).
 - iOS and macOS need Swift Package Manager, which Flutter uses by default. There is no CocoaPods support.
+- Windows and Linux: the first build downloads PDFium from GitHub and checks its SHA-256. Without internet access set the
+  environment variable `FETCHCONTENT_SOURCE_DIR_PDFIUM` to an unpacked archive; see `cmake/pdfium.cmake` in the package.
+  Open documents from one isolate only.
 - `openUrl` on Android needs `<uses-permission android:name="android.permission.INTERNET"/>` in the app's
   `android/app/src/main/AndroidManifest.xml`. The plugin does not add it.
 - `openUrl` on macOS needs `<key>com.apple.security.network.client</key><true/>` in both
@@ -206,8 +209,8 @@ final List<PdfHighlight> saved = document.highlights;
 final PdfTextLayer layer = await document.textLayer(page);
 final String text = layer.isEmpty ? '' : layer.textBetween(0, layer.chars.length - 1);
 
-// A page as an image, for example a thumbnail. JPEG; width in physical pixels.
-final Uint8List jpeg = await document.renderPage(page, width: 300);
+// A page as an image, for example a thumbnail. JPEG, or PNG on Windows and Linux; width in physical pixels.
+final Uint8List image = await document.renderPage(page, width: 300);
 ```
 
 ```dart
@@ -307,5 +310,5 @@ With the Dart MCP server, `read_package_uris` reads the version the app uses, wi
 When you search the source, look for `const new url(`, not `PdfLoader.url(`: constructors are declared with `new`. Calls are
 written as usual.
 
-After a change, run `dart analyze` and check the page on an Android and an iOS device or simulator, and on macOS if the app
-supports it.
+After a change, run `dart analyze` and check the page on an Android and an iOS device or simulator, and on every
+desktop platform the app supports.

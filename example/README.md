@@ -16,7 +16,7 @@ The commands need a clone of the repository; the published package contains only
 ```bash
 flutter run
 flutter test                    # widget tests, no device needed
-flutter test integration_test   # native side, on a device, emulator or Mac
+flutter test integration_test   # native side, on a device, emulator or desktop
 ```
 
 | File                                     | Contents                                              |

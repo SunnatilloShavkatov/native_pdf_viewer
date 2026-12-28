@@ -35,7 +35,7 @@ class PdfDocument extends ChangeNotifier {
   /// [cacheKey] defaults to path, size and modification time, so a changed file gets a fresh cache.
   ///
   /// Throws [PdfPasswordException] when the file needs a [password] or the given one is wrong, [PdfException] when it
-  /// cannot be read, and [UnsupportedError] outside Android, iOS and macOS.
+  /// cannot be read, and [UnsupportedError] in `flutter test`.
   ///
   /// A document opened with a password never touches [cache]: its text and highlights would end up on disk without
   /// protection. That is so for every [password] that is not null, also when the file needs none.
@@ -212,7 +212,8 @@ class PdfDocument extends ChangeNotifier {
 
   static String _pageKey(int page, int width) => '$page@$width';
 
-  /// JPEG bytes of the zero-based [page], [width] physical pixels wide. Show them with `Image.memory`.
+  /// The zero-based [page] as an encoded image, [width] physical pixels wide: PNG on Windows and Linux, JPEG elsewhere.
+  /// Show it with `Image.memory`.
   ///
   /// The last 12 images stay in memory, one per page and width. Throws [PdfException] when the page does not exist or
   /// cannot be rendered.

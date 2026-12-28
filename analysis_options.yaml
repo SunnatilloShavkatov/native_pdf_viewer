@@ -10,3 +10,5 @@ analyzer:
     - darwin/**
     - example/**
     - tool/**
+    - windows/**
+    - linux/**

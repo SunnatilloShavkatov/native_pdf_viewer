@@ -1,5 +1,5 @@
 name: native_pdf_viewer
-description: "PDF viewer with native rendering (PdfRenderer and PDFBox on Android, PDFKit on iOS and macOS), search, outline, links, zoom, text selection, highlights and passwords."
+description: "PDF viewer with native rendering (PdfRenderer and PDFBox on Android, PDFKit on iOS and macOS, PDFium on Windows and Linux), search, links, zoom, text selection and highlights."
 homepage: https://github.com/SunnatilloShavkatov/native_pdf_viewer
 version: 0.5.0
 repository: https://github.com/SunnatilloShavkatov/native_pdf_viewer
@@ -43,3 +43,7 @@ flutter:
       macos:
         pluginClass: PdfViewerPlugin
         sharedDarwinSource: true
+      linux:
+        ffiPlugin: true
+      windows:
+        ffiPlugin: true

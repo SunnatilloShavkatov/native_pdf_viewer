@@ -115,7 +115,7 @@ button, tap an internal link to follow it.
 | Escape                                  | `clearSelection`. Left to the app when nothing is selected.                                  |
 
 Shortcuts use Cmd on macOS and iOS, and Ctrl elsewhere. They need the keyboard focus: the view takes it on a mouse click, and
-on macOS also when it appears and nothing else has it. `ExcludeFocus` around the view turns them off.
+on desktop also when it appears and nothing else has it. `ExcludeFocus` around the view turns them off.
 
 ## PdfViewController
 
@@ -205,7 +205,7 @@ static Future<PdfDocument> openUrl(Uri url, {Map<String, String> headers = const
 int get pageCount
 String get cacheKey
 Size pageSize(int page)                                   // PDF points; Size.zero for a page that does not exist
-Future<Uint8List> renderPage(int page, {required int width})   // JPEG, width in physical pixels
+Future<Uint8List> renderPage(int page, {required int width})   // JPEG, on Windows and Linux PNG; width in physical pixels
 Future<PdfTextLayer> textLayer(int page)
 Future<List<PdfOutlineItem>> outline()                    // table of contents; empty when there is none
 Future<List<PdfLink>> links(int page)
@@ -353,7 +353,7 @@ bool get isWrongPassword                                                        
 | `PdfPasswordException` | The PDF needs a password, or the given one is wrong. Catch it before `PdfException`.                  |
 | `PdfException`         | The PDF cannot be opened, downloaded, rendered or read. `message` can contain a path or an address. |
 | `FlutterError`         | `openAsset` with an asset that is not in `pubspec.yaml`.                                              |
-| `UnsupportedError`     | A document is opened on Windows, Linux or in `flutter test`. `openUrl` downloads first, so in a test it throws `PdfException`. |
+| `UnsupportedError`     | A document is opened in `flutter test`. `openUrl` downloads first, so in a test it throws `PdfException`. |
 | `StateError`           | The document is disposed, or the controller has no `PdfView`.                                        |
 | `RangeError`           | A page that does not exist in `jumpToPage`, `goTo` or `toggleBookmark`.                              |
 

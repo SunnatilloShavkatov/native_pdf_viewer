@@ -5,7 +5,7 @@
 
 # native_pdf_viewer
 
-A Flutter PDF viewer for Android, iOS and macOS with native rendering: navigation, zoom, text search, text selection, highlights, bookmarks, links, table of contents, password-protected files, and book reading modes.
+A Flutter PDF viewer for Android, iOS, macOS, Windows and Linux with native rendering: navigation, zoom, text search, text selection, highlights, bookmarks, links, table of contents, password-protected files, and book reading modes.
 
 ```dart
 import 'package:native_pdf_viewer/native_pdf_viewer.dart';
@@ -19,10 +19,10 @@ This README is written for coding agents as well as people: facts and rules firs
 
 | Question       | Answer                                                                                                                                                     |
 |----------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Platforms      | Android API 24+, iOS 15.0+ and macOS 12.0+. An app that imports the package does not compile for the web. On Windows and Linux no document opens (`UnsupportedError`). |
+| Platforms      | Android API 24+, iOS 15.0+, macOS 12.0+, Windows and Linux (x64 and arm64, glibc). An app that imports the package does not compile for the web. |
 | SDK            | Flutter 3.47.0+, Dart 3.13.0+                                                                                                                              |
 | Import         | `package:native_pdf_viewer/native_pdf_viewer.dart` only. Never import `package:native_pdf_viewer/src/...`.                                                   |
-| Engine         | Android: `PdfRenderer` for pages, PDFBox for text. iOS and macOS: PDFKit.                                                                                              |
+| Engine         | Android: `PdfRenderer` for pages, PDFBox for text. iOS and macOS: PDFKit. Windows and Linux: PDFium.                                                                                              |
 | Apple builds   | Swift Package Manager, which Flutter uses by default. No CocoaPods support.                                                                                  |
 | Page numbers   | Zero-based everywhere. Show `page + 1` to the user.                                                                                                          |
 | Zoom           | 1 to `maxZoom`. At 1 the page fits the view; in a vertical continuous list its width does.                                                                    |
@@ -50,6 +50,8 @@ flutter pub add native_pdf_viewer material_ui
   ```
 
 - `openFile` on macOS reads only files that the App Sandbox lets the app read: its own container, or a file the user picked together with the entitlement `com.apple.security.files.user-selected.read-only`.
+- Windows and Linux: the first build downloads PDFium (about 4 MB) from the GitHub releases of `bblanchon/pdfium-binaries`, checks its SHA-256 and puts it into the app. For a build without internet access, unpack that archive and set the environment variable `FETCHCONTENT_SOURCE_DIR_PDFIUM` to its directory; its hash is then not checked. The version is in `cmake/pdfium.cmake`. Ship the license texts of that archive with your app.
+- Windows and Linux: open documents from one isolate only, because PDFium is not thread safe. On Windows a file cannot be deleted while its document is open.
 - Assets must be listed under `flutter: assets:` in `pubspec.yaml`.
 - The package uses Material from `package:material_ui/material_ui.dart`, and so do the samples. In an app that still uses `package:flutter/material.dart` the viewer works, with two differences: always pass `errorBuilder` to `PdfLoader`, because its default error view needs the other `MaterialApp`, and the toolbars stay light in a dark app unless `PdfView` is wrapped in a [`Theme` of material_ui](skills/native-pdf-viewer-usage/SKILL.md#apps-that-use-packagefluttermaterialdart).
 
@@ -351,7 +353,7 @@ A complete page with bookmarks, contents and night mode: [`references/book-reade
 final PdfTextLayer layer = await document.textLayer(page);
 final String text = layer.isEmpty ? '' : layer.textBetween(0, layer.chars.length - 1); // empty for a scanned page
 
-final Uint8List jpeg = await document.renderPage(page, width: 300); // physical pixels
+final Uint8List image = await document.renderPage(page, width: 300); // physical pixels
 final List<PdfTextMatch> matches = await document.searchPage(page, 'invoice');
 ```
 
@@ -406,7 +408,7 @@ final PdfDocument document = await PdfDocument.openUrl(uri, cache: cache, cacheK
 | `PdfPasswordException` | A password is missing (`isWrongPassword` is false) or wrong (true).                           | Ask the user, open again with `password`.     |
 | `PdfException`         | The PDF cannot be opened, downloaded, rendered or read.                                       | Show your own text and offer to try again.    |
 | `FlutterError`         | `openAsset` with an asset that is not declared.                                               | Fix `pubspec.yaml`.                           |
-| `UnsupportedError`     | A document is opened on Windows, Linux, or in `flutter test`. `openUrl` downloads first, so in a test it throws `PdfException`. | Run on Android, iOS or macOS. In tests replace the widget that shows the PDF. |
+| `UnsupportedError`     | A document is opened in `flutter test`. `openUrl` downloads first, so in a test it throws `PdfException`. | In tests replace the widget that shows the PDF. |
 | `StateError`           | The document is disposed, or the controller has no `PdfView`.                                 | Fix the order of the calls.                   |
 | `RangeError`           | A page that does not exist in `jumpToPage`, `goTo` or `toggleBookmark`.                       | Check `pageCount`; pages are zero-based.      |
 

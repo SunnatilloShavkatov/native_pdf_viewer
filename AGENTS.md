@@ -8,6 +8,7 @@ Guidance for AI coding agents working in this repository. `CLAUDE.md` imports th
 
 - Android: `PdfRenderer` for pages, PDFBox (`com.tom-roush:pdfbox-android`) for text, bridged with **JNI** (`package:jni`). Package `uz.plugin.native_pdf_viewer`, minSdk 24.
 - iOS and macOS: PDFKit, bridged with **FFI** (`package:objective_c`). One shared source in `darwin/` (`sharedDarwinSource`); only imports and JPEG encoding differ. Min iOS 15.0, macOS 12.0.
+- Windows and Linux: PDFium over **FFI**, all in Dart: `lib/src/native/pdfium_worker.dart` runs in one isolate, because PDFium is not thread safe. `cmake/pdfium.cmake` downloads a fixed release and checks its SHA-256. There is no C++ code. Pages are PNG, because PDFium has no JPEG encoder.
 - Cache: `hive_ce` via `HivePdfCache`; `NoPdfCache` is the default.
 
 Public API is exported from `lib/native_pdf_viewer.dart`. Everything under `lib/src/` is internal.
@@ -20,12 +21,13 @@ Public API is exported from `lib/native_pdf_viewer.dart`. Everything under `lib/
 | `lib/src/pdf_document.dart`                            | `PdfDocument`: open (file/bytes/asset/URL), render, text layers, highlights.              |
 | `lib/src/pdf_view_controller.dart`                     | `PdfViewController` and `PdfSelection`: selection, copy, highlight.                       |
 | `lib/src/widgets/`                                     | `PdfView` (toolbar, selection), `PdfLoader` (opens and disposes), `PdfPageView`, painter. |
-| `lib/src/native/`                                      | `PdfNative` interface and `AndroidPdfNative` / `DarwinPdfNative` implementations.         |
+| `lib/src/native/`                                      | `PdfNative` interface and `AndroidPdfNative` / `DarwinPdfNative` / `PdfiumPdfNative` implementations.         |
 | `lib/src/bindings/`                                    | **Generated** JNI and FFI bindings. Do not hand-edit.                                     |
 | `lib/src/cache/`                                       | `PdfCache` interface, `NoPdfCache`, `HivePdfCache`.                                       |
 | `lib/src/text/`, `lib/src/highlight/`, `lib/src/util/` | Text layer model, highlight model, LRU cache.                                             |
 | `android/src/main/kotlin/uz/plugin/native_pdf_viewer/` | Kotlin side: `PdfViewerApi` facade, plugin, document host, text extractor, callbacks.     |
 | `darwin/native_pdf_viewer/Sources/`                    | Swift plugin and API; `native_pdf_viewer_c/` holds the C header and Objective-C wrapper.  |
+| `cmake/`, `windows/`, `linux/`                         | CMake that bundles PDFium. Update the version and all hashes together.                    |
 | `tool/`                                                | Binding generators: `ffigen.dart` (iOS and macOS), `jnigen.dart` (Android).               |
 | `example/`                                             | Demo app; `example/assets/sample.pdf`.                                                    |
 | `skills/`                                              | Agent skill and API reference shipped with the package. See [Docs](#docs).                |
@@ -50,6 +52,14 @@ cd example/android && ./gradlew :native_pdf_viewer:compileDebugKotlin && cd ../.
 dart run tool/jnigen.dart                # Android: from compiled Kotlin
 ```
 
+PDFium code on any desktop, without Windows or Linux (skipped when the variable is not set):
+
+```bash
+PDFIUM_LIBRARY=/absolute/path/libpdfium.dylib flutter test test/pdf_native_pdfium_test.dart
+```
+
+`lib/src/native/pdfium_bindings.dart` is hand-written. A signature must match the PDFium headers, or it crashes.
+
 Android release check (R8 removes classes that only Dart uses, and debug tests do not show it). The results are in logcat:
 
 ```bash
@@ -62,7 +72,7 @@ A new class in `tool/jnigen.dart` also needs a rule in `android/consumer-rules.p
 
 ## Rules for changes
 
-1. **Native API first.** If a feature needs new native behavior, change the Kotlin and Swift/ObjC sources, regenerate bindings, then update `PdfNative` and both implementations together. Never let the Android and Darwin implementations drift apart in behavior.
+1. **Native API first.** If a feature needs new native behavior, change the Kotlin and Swift/ObjC sources and the PDFium worker, regenerate bindings, then update `PdfNative` and all three implementations together. Never let the implementations drift apart in behavior.
 2. **Generated files.** Never edit `*.g.dart` or the generated `pdf_viewer_darwin.m`. Change the source header or the generator and regenerate.
 3. **Keep the public surface small.** Anything not exported from `lib/native_pdf_viewer.dart` is private. Do not export `src/` internals without a reason.
 4. **Keep the cache contract.** `PdfCache` implementations must work with `NoPdfCache` semantics: a cache miss returns `null` or an empty list, and a write never throws into the viewer. Cache keys must change when the document content changes.

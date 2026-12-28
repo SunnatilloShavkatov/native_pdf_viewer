@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:native_pdf_viewer/src/native/pdf_native_android.dart';
 import 'package:native_pdf_viewer/src/native/pdf_native_darwin.dart';
+import 'package:native_pdf_viewer/src/native/pdf_native_pdfium.dart';
 import 'package:native_pdf_viewer/src/pdf_exception.dart';
 
 /// Open result the native side returns for a password-protected file (any negative id is a failure).
@@ -25,7 +26,7 @@ int checkOpened(int id, String source) {
   throw PdfException('Cannot open PDF: $source');
 }
 
-/// Native PDF operations. Android goes through JNI, iOS and macOS through FFI. Tests replace [instance].
+/// Native PDF operations. Android goes through JNI; iOS, macOS, Windows and Linux through FFI. Tests replace [instance].
 abstract interface class PdfNative {
   static PdfNative? _instance;
 
@@ -41,7 +42,12 @@ abstract interface class PdfNative {
     if (Platform.isIOS || (Platform.isMacOS && DarwinPdfNative.isLinked)) {
       return DarwinPdfNative();
     }
-    throw UnsupportedError('native_pdf_viewer supports Android, iOS and macOS only, and not flutter test.');
+    if ((Platform.isWindows || Platform.isLinux) && PdfiumPdfNative.isBundled) {
+      return PdfiumPdfNative(PdfiumPdfNative.bundledLibraryPath);
+    }
+    throw UnsupportedError(
+      'native_pdf_viewer supports Android, iOS, macOS, Windows and Linux only, and not flutter test.',
+    );
   }
 
   /// Returns a document id. Throws `PdfException` when the file cannot be opened and `PdfPasswordException` when
@@ -60,7 +66,7 @@ abstract interface class PdfNative {
   /// Page height in PDF points.
   double pageHeight(int docId, int page);
 
-  /// JPEG bytes of [page] rendered [width] pixels wide.
+  /// Encoded image of [page] rendered [width] pixels wide: PNG on Windows and Linux, JPEG elsewhere.
   Future<Uint8List> renderPage(int docId, int page, int width);
 
   /// JSON `[[char, x0, y0, x1, y1], ...]`, normalized 0..1 with a top-left origin.
