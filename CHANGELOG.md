@@ -1,3 +1,10 @@
+## 0.6.0
+
+* Windows and Linux are supported on x64 and arm64, with PDFium. The first build downloads PDFium from GitHub and checks its SHA-256; the README tells how to build without internet access.
+* `PdfDocument.renderPage` returns PNG on Windows and Linux, and JPEG on the other platforms as before.
+* Open documents from one isolate only on Windows and Linux, because PDFium is not thread safe.
+* The public API does not change.
+
 ## 0.5.0
 
 * macOS 12 or later is supported, with the same PDFKit code as iOS. An app that uses `openUrl` in the App Sandbox needs the entitlement `com.apple.security.network.client`.
