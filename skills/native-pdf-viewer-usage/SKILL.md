@@ -7,7 +7,8 @@ metadata:
 
 # native_pdf_viewer
 
-Renders PDFs natively on Android, iOS, macOS, Windows and Linux. Everything public comes from one import:
+Renders PDFs natively on Android, iOS, macOS, Windows and Linux. Android renders pages only: `textLayer`,
+`outline` and `links` are empty there, so search, selection, highlighting, links and contents do nothing. Everything public comes from one import:
 
 ```dart
 import 'package:native_pdf_viewer/native_pdf_viewer.dart';

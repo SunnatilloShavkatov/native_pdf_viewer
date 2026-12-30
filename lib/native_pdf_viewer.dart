@@ -1,4 +1,4 @@
-/// Flutter PDF viewer: native page rendering (PdfRenderer+PDFBox on Android, PDFKit on iOS and macOS,
+/// Flutter PDF viewer: native page rendering (PdfRenderer on Android without text or links, PDFKit on iOS and macOS,
 /// PDFium on Windows and Linux), page navigation and zoom, text search, bookmarks, links, long-press text selection,
 /// copy, highlights, and hive_ce caching.
 library;

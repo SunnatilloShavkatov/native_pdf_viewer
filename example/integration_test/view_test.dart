@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -68,5 +69,5 @@ void main() {
     expect(controller.zoom, 3);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2));
-  });
+  }, skip: defaultTargetPlatform == TargetPlatform.android); // It selects text, which Android lacks.
 }

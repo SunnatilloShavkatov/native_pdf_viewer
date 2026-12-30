@@ -4,9 +4,9 @@ Guidance for AI coding agents working in this repository. `CLAUDE.md` imports th
 
 ## Project
 
-`native_pdf_viewer` is a Flutter **plugin** (v0.7.0) that renders PDFs natively and adds text selection, copy, highlights, and optional caching.
+`native_pdf_viewer` is a Flutter **plugin** (v0.8.0) that renders PDFs natively and adds text selection, copy, highlights, and optional caching.
 
-- Android: `PdfRenderer` for pages, PDFBox (`com.tom-roush:pdfbox-android`) for text, bridged with **JNI** (`package:jni`). Package `uz.plugin.native_pdf_viewer`, minSdk 24.
+- Android: `PdfRenderer` for pages only (text, outline and links are always empty), bridged with **JNI** (`package:jni`). Package `uz.plugin.native_pdf_viewer`, minSdk 24.
 - iOS and macOS: PDFKit, bridged with **FFI** (`package:objective_c`). One shared source in `darwin/` (`sharedDarwinSource`); only imports and JPEG encoding differ. Min iOS 15.0, macOS 12.0.
 - Windows and Linux: PDFium over **FFI**, all in Dart: `lib/src/native/pdfium_worker.dart` runs in one isolate, because PDFium is not thread safe. `cmake/pdfium.cmake` downloads a fixed release and checks its SHA-256. There is no C++ code. Pages are PNG, because PDFium has no JPEG encoder.
 - Cache: `hive_ce` via `HivePdfCache`; `NoPdfCache` is the default.
@@ -25,7 +25,7 @@ Public API is exported from `lib/native_pdf_viewer.dart`. Everything under `lib/
 | `lib/src/bindings/`                                    | **Generated** JNI and FFI bindings. Do not hand-edit.                                     |
 | `lib/src/cache/`                                       | `PdfCache` interface, `NoPdfCache`, `HivePdfCache`.                                       |
 | `lib/src/text/`, `lib/src/highlight/`, `lib/src/util/` | Text layer model, highlight model, LRU cache.                                             |
-| `android/src/main/kotlin/uz/plugin/native_pdf_viewer/` | Kotlin side: `PdfViewerApi` facade, plugin, document host, text extractor, callbacks.     |
+| `android/src/main/kotlin/uz/plugin/native_pdf_viewer/` | Kotlin side: `PdfViewerApi` facade, plugin, document host, callbacks.     |
 | `darwin/native_pdf_viewer/Sources/`                    | Swift plugin and API; `native_pdf_viewer_c/` holds the C header and Objective-C wrapper.  |
 | `cmake/`, `windows/`, `linux/`                         | CMake that bundles PDFium. Update the version and all hashes together.                    |
 | `tool/`                                                | Binding generators: `ffigen.dart` (iOS and macOS), `jnigen.dart` (Android).               |

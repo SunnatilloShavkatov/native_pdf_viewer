@@ -264,7 +264,8 @@ final String text = layer.isEmpty ? '' : layer.textBetween(0, layer.chars.length
 ```
 
 - Check `isEmpty` first: `textBetween` and `rectsBetween` throw `ArgumentError` on an empty layer.
-- Do not join `chars` yourself. Android leaves out line breaks, and spaces that are only a gap in the PDF. `textBetween` puts
+- Android has no text: `textLayer`, `outline` and `links` return empty lists there.
+- Do not join `chars` yourself. Line breaks and gap spaces may be missing. `textBetween` puts
   them back.
 - Indexes into `chars` differ between Android and iOS, so do not store or share them. Store `PdfHighlight`s.
 

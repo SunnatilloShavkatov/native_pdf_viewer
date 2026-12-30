@@ -1,7 +1,6 @@
 package uz.plugin.native_pdf_viewer
 
 import android.content.Context
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 
 /**
@@ -10,7 +9,6 @@ import io.flutter.embedding.engine.plugins.FlutterPlugin
 class PdfViewerPlugin : FlutterPlugin {
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         PdfDocumentHost.attach(binding.applicationContext)
-        PDFBoxResourceLoader.init(binding.applicationContext)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {

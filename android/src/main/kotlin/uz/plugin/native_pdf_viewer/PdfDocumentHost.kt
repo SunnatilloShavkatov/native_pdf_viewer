@@ -9,7 +9,6 @@ import android.os.Process
 import android.system.ErrnoException
 import android.system.Os
 import android.util.Size
-import com.tom_roush.pdfbox.pdmodel.PDDocument
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -22,7 +21,7 @@ import kotlin.math.roundToInt
 
 /**
  * Owns open documents. Every page operation runs on [worker], because [PdfRenderer] allows only
- * one open page at a time and PDFBox is not thread safe.
+ * one open page at a time.
  */
 internal object PdfDocumentHost {
     /** Reported by the open calls for an unreadable file. Dart maps every failure to a PdfException. */
@@ -42,9 +41,7 @@ internal object PdfDocumentHost {
         val descriptor: ParcelFileDescriptor,
         /** Displayed size of every page in points. */
         val sizes: List<Size>,
-    ) {
-        var pdfBox: PDDocument? = null
-    }
+    )
 
     private val documents = ConcurrentHashMap<Int, Doc>()
     private val nextId = AtomicInteger(1)
@@ -200,19 +197,11 @@ internal object PdfDocumentHost {
         }
     }
 
-    fun textLayer(docId: Int, page: Int, callback: PdfTextCallback) =
-        read(docId, callback) { PdfTextExtractor.extract(it, page) }
-
-    fun outline(docId: Int, callback: PdfTextCallback) = read(docId, callback, PdfNavigationReader::outline)
-
-    fun links(docId: Int, page: Int, callback: PdfTextCallback) =
-        read(docId, callback) { PdfNavigationReader.links(it, page) }
-
-    /** Runs [block] on the worker with the PDFBox document, which is loaded on first use. */
-    private fun read(docId: Int, callback: PdfTextCallback, block: (PDDocument) -> String) =
-        answer(docId, callback::onResult) { doc ->
-            block(doc.pdfBox ?: PDDocument.load(doc.file).also { doc.pdfBox = it })
-        }
+    /**
+     * Answers a text, outline or link call. [PdfRenderer] reads none of them, so the list is always empty. A closed
+     * document still fails, as on the other platforms.
+     */
+    fun readNothing(docId: Int, callback: PdfTextCallback) = answer(docId, callback::onResult) { "[]" }
 
     fun close(docId: Int) {
         val doc = documents.remove(docId) ?: return
@@ -221,7 +210,6 @@ internal object PdfDocumentHost {
 
     /** Runs on the worker, where nothing else can use [doc]. */
     private fun release(doc: Doc) {
-        doc.pdfBox?.close()
         doc.renderer.close()
         doc.descriptor.close()
         if (doc.ownsFile) doc.file.delete()

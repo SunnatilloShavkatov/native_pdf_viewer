@@ -7,6 +7,8 @@
 
 A Flutter PDF viewer for Android, iOS, macOS, Windows and Linux with native rendering: navigation, zoom, text search, text selection, highlights, bookmarks, links, table of contents, and book reading modes.
 
+**Android renders pages only:** text search, text selection, new highlights, PDF links and the table of contents work on iOS, macOS, Windows and Linux, and return nothing on Android.
+
 ```dart
 import 'package:native_pdf_viewer/native_pdf_viewer.dart';
 
@@ -22,7 +24,7 @@ This README is written for coding agents as well as people: facts and rules firs
 | Platforms      | Android API 24+, iOS 15.0+, macOS 12.0+, Windows and Linux (x64 and arm64, glibc). An app that imports the package does not compile for the web. |
 | SDK            | Flutter 3.47.0+, Dart 3.13.0+                                                                                                                              |
 | Import         | `package:native_pdf_viewer/native_pdf_viewer.dart` only. Never import `package:native_pdf_viewer/src/...`.                                                   |
-| Engine         | Android: `PdfRenderer` for pages, PDFBox for text. iOS and macOS: PDFKit. Windows and Linux: PDFium.                                                                                              |
+| Engine         | Android: `PdfRenderer`, pages only (no text or links). iOS and macOS: PDFKit. Windows and Linux: PDFium.                                                                                              |
 | Apple builds   | Swift Package Manager, which Flutter uses by default. No CocoaPods support.                                                                                  |
 | Page numbers   | Zero-based everywhere. Show `page + 1` to the user.                                                                                                          |
 | Zoom           | 1 to `maxZoom`. At 1 the page fits the view; in a vertical continuous list its width does.                                                                    |

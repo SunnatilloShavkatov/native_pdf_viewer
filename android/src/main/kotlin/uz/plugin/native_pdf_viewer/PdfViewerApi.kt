@@ -38,31 +38,22 @@ object PdfViewerApi {
         PdfDocumentHost.render(docId, page, width, callback)
     }
 
-    /**
-     * Extracts per-character boxes for [page], asynchronously, as `[[char, x0, y0, x1, y1], ...]`, normalized 0..1
-     * with a top-left origin.
-     */
+    /** Always reports `[]` on Android: there is no text to select, search or highlight. */
     @JvmStatic
     fun textLayer(docId: Int, page: Int, callback: PdfTextCallback) {
-        PdfDocumentHost.textLayer(docId, page, callback)
+        PdfDocumentHost.readNothing(docId, callback)
     }
 
-    /**
-     * Reads the bookmarks, asynchronously, as `[{"title", "page", "y", "children"}, ...]`. `page` is -1 when the
-     * bookmark has no target in this document; `y` is normalized 0..1 from the page top.
-     */
+    /** Always reports `[]` on Android: bookmarks written in the PDF are not read. */
     @JvmStatic
     fun outline(docId: Int, callback: PdfTextCallback) {
-        PdfDocumentHost.outline(docId, callback)
+        PdfDocumentHost.readNothing(docId, callback)
     }
 
-    /**
-     * Reads the links of [page], asynchronously, as `[[x0, y0, x1, y1, uri, targetPage, targetY], ...]`. A web link
-     * has a `uri` and targetPage -1; a link inside the document has an empty `uri`.
-     */
+    /** Always reports `[]` on Android: links are not read. */
     @JvmStatic
     fun links(docId: Int, page: Int, callback: PdfTextCallback) {
-        PdfDocumentHost.links(docId, page, callback)
+        PdfDocumentHost.readNothing(docId, callback)
     }
 
     @JvmStatic

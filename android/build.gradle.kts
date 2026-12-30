@@ -1,5 +1,5 @@
 group = "uz.plugin.native_pdf_viewer"
-version = "0.7.0"
+version = "0.8.0"
 
 buildscript {
     val kotlinVersion = "2.4.20"
@@ -68,12 +68,5 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
-    }
-}
-
-dependencies {
-    // BouncyCastle serves only certificate and password encryption, which this plugin does not support.
-    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
-        exclude(group = "org.bouncycastle")
     }
 }

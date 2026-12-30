@@ -1,3 +1,9 @@
+## 0.8.0
+
+* **Breaking, Android:** PDFBox is no longer bundled, which makes an app about 1.6 MB or more smaller. On Android
+  `textLayer`, `outline` and `links` now return an empty list, so there is no text search, text selection, new
+  highlights, PDF links or table of contents. Rendering, zoom, bookmarks and the other platforms are unchanged.
+
 ## 0.7.0
 
 * **Breaking:** password-protected files are no longer supported; opening one throws `PdfException`. `PdfPasswordException` and the `password` parameter of the open methods and of `PdfLoader` are removed.

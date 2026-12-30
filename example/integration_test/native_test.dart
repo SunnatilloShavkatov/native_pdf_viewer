@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,16 @@ void main() {
     addTearDown(document.dispose);
     return document;
   }
+
+  // Android renders pages only, see the README.
+  final bool noText = defaultTargetPlatform == TargetPlatform.android;
+
+  testWidgets('Android has no text, outline or links', (WidgetTester tester) async {
+    final PdfDocument document = await open('guide.pdf');
+    expect((await document.textLayer(0)).isEmpty, isTrue);
+    expect(await document.outline(), isEmpty);
+    expect(await document.links(0), isEmpty);
+  }, skip: !noText);
 
   testWidgets('page sizes follow rotation and the crop box', (WidgetTester tester) async {
     final PdfDocument document = await open('guide.pdf');
@@ -43,14 +54,14 @@ void main() {
       expect(box.right, closeTo(ink.right, 0.01));
       expect(box.overlaps(ink), isTrue);
       expect(box.center.dy, closeTo(ink.center.dy, 0.012));
-    });
+    }, skip: noText);
   }
 
   testWidgets('search finds Uzbek text with a plain apostrophe', (WidgetTester tester) async {
     final PdfDocument document = await open('guide.pdf');
     expect(await document.searchPage(2, "o'zbekiston respublikasi"), hasLength(1));
     expect(await document.searchPage(2, "tog', bog'"), hasLength(1));
-  });
+  }, skip: noText);
 
   testWidgets('outline has titles, levels and targets', (WidgetTester tester) async {
     final PdfDocument document = await open('guide.pdf');
@@ -67,7 +78,7 @@ void main() {
     expect(outline[2].children.first.destination?.top, closeTo(0, 0.01));
     expect(outline[3].destination?.page, 7);
     expect(outline[3].destination?.top, closeTo(0.5, 0.01));
-  });
+  }, skip: noText);
 
   testWidgets('links have areas and targets, and an unsafe one is dropped', (WidgetTester tester) async {
     final PdfDocument document = await open('guide.pdf');
@@ -78,7 +89,7 @@ void main() {
     expect(links.first.rect.top, closeTo((792 - 692) / 792, 0.005));
     expect(links.last.uri, Uri.parse('https://example.com/'));
     expect(await document.links(1), isEmpty);
-  });
+  }, skip: noText);
 
   testWidgets('a password-protected file fails with PdfException', (WidgetTester tester) async {
     await expectLater(PdfDocument.openAsset('assets/protected.pdf'), throwsA(isA<PdfException>()));
