@@ -10,8 +10,8 @@ import 'package:native_pdf_viewer/native_pdf_viewer.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<PdfDocument> open(String asset, {String? password}) async {
-    final PdfDocument document = await PdfDocument.openAsset('assets/$asset', password: password);
+  Future<PdfDocument> open(String asset) async {
+    final PdfDocument document = await PdfDocument.openAsset('assets/$asset');
     addTearDown(document.dispose);
     return document;
   }
@@ -80,19 +80,8 @@ void main() {
     expect(await document.links(1), isEmpty);
   });
 
-  testWidgets('a protected file needs the right password', (WidgetTester tester) async {
-    await expectLater(
-      PdfDocument.openAsset('assets/protected.pdf'),
-      throwsA(isA<PdfPasswordException>().having((PdfPasswordException e) => e.isWrongPassword, 'wrong', isFalse)),
-    );
-    await expectLater(
-      PdfDocument.openAsset('assets/protected.pdf', password: 'nope'),
-      throwsA(isA<PdfPasswordException>().having((PdfPasswordException e) => e.isWrongPassword, 'wrong', isTrue)),
-    );
-    final PdfDocument document = await open('protected.pdf', password: 'demo');
-    expect(document.pageCount, 8);
-    expect(await document.searchPage(1, 'search'), isNotEmpty);
-    expect(await document.outline(), hasLength(4));
+  testWidgets('a password-protected file fails with PdfException', (WidgetTester tester) async {
+    await expectLater(PdfDocument.openAsset('assets/protected.pdf'), throwsA(isA<PdfException>()));
   });
 
   testWidgets('a rendered page is exactly as wide as asked', (WidgetTester tester) async {
@@ -110,10 +99,7 @@ void main() {
   });
 
   testWidgets('a file that is not a PDF fails with PdfException', (WidgetTester tester) async {
-    await expectLater(
-      PdfDocument.openBytes(Uint8List.fromList(<int>[1, 2, 3])),
-      throwsA(isA<PdfException>().having((PdfException e) => e is PdfPasswordException, 'password', isFalse)),
-    );
+    await expectLater(PdfDocument.openBytes(Uint8List.fromList(<int>[1, 2, 3])), throwsA(isA<PdfException>()));
   });
 }
 

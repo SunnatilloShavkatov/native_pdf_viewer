@@ -528,40 +528,18 @@ extension type PdfViewerApi._(objc.ObjCObject object$) implements objc.ObjCObjec
     return PdfViewerApi.fromPointer($ret, retain: false, release: true);
   }
 
-  /// openBytes:password:completion:
-  static void openBytes(
-    objc.NSData data, {
-    objc.NSString? password,
-    required objc.ObjCBlock<ffi.Void Function(ffi.Int32)> completion,
-  }) {
+  /// openBytes:completion:
+  static void openBytes(objc.NSData data, {required objc.ObjCBlock<ffi.Void Function(ffi.Int32)> completion}) {
     final _$$ref = data.ref;
-    final _$$ref$1 = password?.ref;
-    final _$$ref$2 = completion.ref;
-    _objc_msgSend_18qun1e(
-      _class_PdfViewerApi,
-      _sel_openBytes_password_completion_,
-      _$$ref.pointer,
-      _$$ref$1?.pointer ?? ffi.nullptr,
-      _$$ref$2.pointer,
-    );
+    final _$$ref$1 = completion.ref;
+    _objc_msgSend_o762yo(_class_PdfViewerApi, _sel_openBytes_completion_, _$$ref.pointer, _$$ref$1.pointer);
   }
 
-  /// openFile:password:completion:
-  static void openFile(
-    objc.NSString path, {
-    objc.NSString? password,
-    required objc.ObjCBlock<ffi.Void Function(ffi.Int32)> completion,
-  }) {
+  /// openFile:completion:
+  static void openFile(objc.NSString path, {required objc.ObjCBlock<ffi.Void Function(ffi.Int32)> completion}) {
     final _$$ref = path.ref;
-    final _$$ref$1 = password?.ref;
-    final _$$ref$2 = completion.ref;
-    _objc_msgSend_18qun1e(
-      _class_PdfViewerApi,
-      _sel_openFile_password_completion_,
-      _$$ref.pointer,
-      _$$ref$1?.pointer ?? ffi.nullptr,
-      _$$ref$2.pointer,
-    );
+    final _$$ref$1 = completion.ref;
+    _objc_msgSend_o762yo(_class_PdfViewerApi, _sel_openFile_completion_, _$$ref.pointer, _$$ref$1.pointer);
   }
 
   /// outline:completion:
@@ -776,27 +754,6 @@ final _objc_msgSend_18cmp4z = objc.msgSendPointer
         ffi.Pointer<objc.ObjCBlockImpl>,
       )
     >();
-final _objc_msgSend_18qun1e = objc.msgSendPointer
-    .cast<
-      ffi.NativeFunction<
-        ffi.Void Function(
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCSelector>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCBlockImpl>,
-        )
-      >
-    >()
-    .asFunction<
-      void Function(
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        ffi.Pointer<objc.ObjCSelector>,
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        ffi.Pointer<objc.ObjCBlockImpl>,
-      )
-    >();
 final _objc_msgSend_19nvye5 = objc.msgSendPointer
     .cast<
       ffi.NativeFunction<
@@ -870,6 +827,25 @@ final _objc_msgSend_83sg9o = objc.msgSendPointer
         ffi.Pointer<objc.ObjCBlockImpl>,
       )
     >();
+final _objc_msgSend_o762yo = objc.msgSendPointer
+    .cast<
+      ffi.NativeFunction<
+        ffi.Void Function(
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCSelector>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCBlockImpl>,
+        )
+      >
+    >()
+    .asFunction<
+      void Function(
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCSelector>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCBlockImpl>,
+      )
+    >();
 final _objc_msgSend_vhb0ih = objc.msgSendPointer
     .cast<
       ffi.NativeFunction<
@@ -905,8 +881,8 @@ late final _sel_init = objc.registerName("init");
 late final _sel_isKindOfClass_ = objc.registerName("isKindOfClass:");
 late final _sel_links_page_completion_ = objc.registerName("links:page:completion:");
 late final _sel_new = objc.registerName("new");
-late final _sel_openBytes_password_completion_ = objc.registerName("openBytes:password:completion:");
-late final _sel_openFile_password_completion_ = objc.registerName("openFile:password:completion:");
+late final _sel_openBytes_completion_ = objc.registerName("openBytes:completion:");
+late final _sel_openFile_completion_ = objc.registerName("openFile:completion:");
 late final _sel_outline_completion_ = objc.registerName("outline:completion:");
 late final _sel_pageCount_ = objc.registerName("pageCount:");
 late final _sel_pageHeight_page_ = objc.registerName("pageHeight:page:");

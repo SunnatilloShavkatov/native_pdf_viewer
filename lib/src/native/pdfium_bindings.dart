@@ -43,9 +43,6 @@ const int pdfiumFormInfoSize = 1024;
 /// `FPDF_FORMFILLINFO.version`.
 const int pdfiumFormInfoVersion = 2;
 
-/// `FPDF_ERR_PASSWORD`: the password is missing or wrong.
-const int pdfiumErrorPassword = 4;
-
 /// `FPDFBitmap_BGRx`: four bytes per pixel, the last one unused.
 const int pdfiumBitmapBgrx = 3;
 
@@ -92,12 +89,6 @@ class PdfiumBindings {
         PdfiumDocument Function(Pointer<Void>, Size, Pointer<Utf8>),
         PdfiumDocument Function(Pointer<Void>, int, Pointer<Utf8>)
       >('FPDF_LoadMemDocument64');
-
-  /// A leaf call: on Windows this is the last error of the thread, which other calls of the VM could change.
-  late final int Function() getLastError = _library.lookupFunction<UnsignedLong Function(), int Function()>(
-    'FPDF_GetLastError',
-    isLeaf: true,
-  );
 
   late final void Function(PdfiumDocument) closeDocument = _library
       .lookupFunction<Void Function(PdfiumDocument), void Function(PdfiumDocument)>('FPDF_CloseDocument');

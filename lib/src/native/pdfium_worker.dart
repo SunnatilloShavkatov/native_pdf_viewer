@@ -4,7 +4,6 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
-import 'package:native_pdf_viewer/src/native/pdf_native.dart';
 import 'package:native_pdf_viewer/src/native/pdfium_bindings.dart';
 import 'package:native_pdf_viewer/src/pdf_exception.dart';
 import 'package:native_pdf_viewer/src/util/png_encoder.dart';
@@ -16,11 +15,7 @@ typedef PdfiumOpened = ({int id, Float64List sizes});
 /// Everything that touches PDFium. It lives in one isolate, because PDFium is not thread safe.
 class PdfiumWorker {
   new(DynamicLibrary library) : _pdfium = PdfiumBindings(library) {
-    _pdfium
-      ..initLibrary()
-      // Finds the function now. On Windows looking it up resets the error that it returns, so when the first document
-      // needs a password that would be reported as a broken file.
-      ..getLastError();
+    _pdfium.initLibrary();
   }
 
   final PdfiumBindings _pdfium;
@@ -35,36 +30,19 @@ class PdfiumWorker {
   static const int _maxPixels = 64 * 1024 * 1024;
 
   /// Opens the file at [path].
-  PdfiumOpened openFile(String path, String? password) => using(
-    (Arena arena) => _open(
-      _pdfium.loadDocument(path.toNativeUtf8(allocator: arena), _password(password, arena)),
-      password,
-      data: nullptr,
-    ),
-  );
+  PdfiumOpened openFile(String path) =>
+      using((Arena arena) => _open(_pdfium.loadDocument(path.toNativeUtf8(allocator: arena), nullptr), data: nullptr));
 
   /// Opens [length] bytes at [address], allocated with [malloc]. Takes them over: PDFium reads them until [close].
-  PdfiumOpened openBytes(int address, int length, String? password) {
+  PdfiumOpened openBytes(int address, int length) {
     final Pointer<Void> data = Pointer<Void>.fromAddress(address);
-    return using(
-      (Arena arena) => _open(_pdfium.loadMemDocument(data, length, _password(password, arena)), password, data: data),
-    );
+    return _open(_pdfium.loadMemDocument(data, length, nullptr), data: data);
   }
 
-  static Pointer<Utf8> _password(String? password, Arena arena) =>
-      password == null ? nullptr : password.toNativeUtf8(allocator: arena);
-
-  PdfiumOpened _open(PdfiumDocument handle, String? password, {required Pointer<Void> data}) {
-    // Must be the first call after loading, or the error is lost.
-    final int error = handle == nullptr ? _pdfium.getLastError() : 0;
+  PdfiumOpened _open(PdfiumDocument handle, {required Pointer<Void> data}) {
     if (handle == nullptr) {
       malloc.free(data);
-      final int result = switch (error) {
-        pdfiumErrorPassword when password == null => pdfPasswordRequired,
-        pdfiumErrorPassword => pdfPasswordWrong,
-        _ => -1,
-      };
-      return (id: result, sizes: Float64List(0));
+      return (id: -1, sizes: Float64List(0));
     }
     final int id = _nextId++;
     final Float64List sizes = _sizes(handle);

@@ -27,8 +27,6 @@ public final class PdfViewerApi: NSObject {
 
   // Open failures. The Android side reports the same numbers.
   private static let openFailed: Int32 = -1
-  private static let passwordRequired: Int32 = -2
-  private static let passwordWrong: Int32 = -3
 
   // Limits for the bookmark tree of an untrusted file. The Android reader uses the same ones.
   private static let maxOutlineItems = 10_000
@@ -36,17 +34,17 @@ public final class PdfViewerApi: NSObject {
 
   private static let jpegQuality: CGFloat = 0.85
 
-  /// Opens a file, asynchronously. Reports a document id, -1 when the file cannot be opened, -2 when it needs
-  /// a password, or -3 when [password] is wrong.
-  @objc(openFile:password:completion:)
-  public static func openFile(_ path: String, _ password: String?, completion: @escaping (Int32) -> Void) {
-    worker.async { completion(open(PDFDocument(url: URL(fileURLWithPath: path)), password)) }
+  /// Opens a file, asynchronously. Reports a document id, or -1 when the file cannot be opened, also because it
+  /// needs a password.
+  @objc(openFile:completion:)
+  public static func openFile(_ path: String, completion: @escaping (Int32) -> Void) {
+    worker.async { completion(open(PDFDocument(url: URL(fileURLWithPath: path)))) }
   }
 
   /// Opens PDF bytes, asynchronously. Reports the same results as `openFile`.
-  @objc(openBytes:password:completion:)
-  public static func openBytes(_ data: Data, _ password: String?, completion: @escaping (Int32) -> Void) {
-    worker.async { completion(open(PDFDocument(data: data), password)) }
+  @objc(openBytes:completion:)
+  public static func openBytes(_ data: Data, completion: @escaping (Int32) -> Void) {
+    worker.async { completion(open(PDFDocument(data: data))) }
   }
 
   @objc(pageCount:)
@@ -203,12 +201,8 @@ public final class PdfViewerApi: NSObject {
     worker.async { withExtendedLifetime(closed) {} }
   }
 
-  private static func open(_ document: PDFDocument?, _ password: String?) -> Int32 {
-    guard let document else { return openFailed }
-    if document.isLocked {
-      guard let password else { return passwordRequired }
-      guard document.unlock(withPassword: password) else { return passwordWrong }
-    }
+  private static func open(_ document: PDFDocument?) -> Int32 {
+    guard let document, !document.isLocked else { return openFailed }
     return register(document)
   }
 

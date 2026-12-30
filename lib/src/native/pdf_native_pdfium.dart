@@ -29,21 +29,21 @@ class PdfiumPdfNative implements PdfNative {
   late final Future<SendPort> _worker = _start(_libraryPath);
 
   @override
-  Future<int> openFile(String path, {String? password}) async =>
-      _register(await _run((PdfiumWorker worker) => worker.openFile(path, password)), path);
+  Future<int> openFile(String path) async =>
+      _register(await _run((PdfiumWorker worker) => worker.openFile(path)), path);
 
   @override
-  Future<int> openBytes(Uint8List bytes, {String? password}) async {
+  Future<int> openBytes(Uint8List bytes) async {
     final int length = bytes.length;
     // The worker frees it, also when opening fails.
     final Pointer<Uint8> data = malloc<Uint8>(length == 0 ? 1 : length);
     data.asTypedList(length).setAll(0, bytes);
-    return _register(await _openData(data.address, length, password), 'bytes');
+    return _register(await _openData(data.address, length), 'bytes');
   }
 
   /// Apart from [openBytes], so that the job does not send a copy of the bytes along.
-  Future<PdfiumOpened> _openData(int address, int length, String? password) =>
-      _run((PdfiumWorker worker) => worker.openBytes(address, length, password));
+  Future<PdfiumOpened> _openData(int address, int length) =>
+      _run((PdfiumWorker worker) => worker.openBytes(address, length));
 
   int _register(PdfiumOpened opened, String source) {
     final int id = checkOpened(opened.id, source);

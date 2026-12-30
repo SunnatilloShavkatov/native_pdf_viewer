@@ -27,8 +27,7 @@ class _MemoryCache extends NoPdfCache implements PdfBookmarkCache {
   }
 }
 
-Future<PdfDocument> _open(PdfCache cache, {String? password}) =>
-    PdfDocument.openBytes(Uint8List(1), cache: cache, password: password);
+Future<PdfDocument> _open(PdfCache cache) => PdfDocument.openBytes(Uint8List(1), cache: cache);
 
 void main() {
   setUp(() => PdfNative.instance = const FakePdfNative(pages: 10));
@@ -58,15 +57,6 @@ void main() {
     final PdfDocument document = await _open(const NoPdfCache());
     await document.toggleBookmark(1);
     expect(document.bookmarkedPages, <int>[1]);
-  });
-
-  test('a protected document never touches the cache', () async {
-    PdfNative.instance = const FakePdfNative(pages: 10, password: 'test-pass');
-    final _MemoryCache cache = _MemoryCache(<int>[1]);
-    final PdfDocument document = await _open(cache, password: 'test-pass');
-    await document.toggleBookmark(2);
-    expect(document.bookmarkedPages, <int>[2]);
-    expect(cache.calls, 0);
   });
 
   test('a failing cache is reported and bookmarks keep working', () async {

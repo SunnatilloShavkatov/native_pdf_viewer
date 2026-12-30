@@ -18,8 +18,8 @@ void main() {
 
     setUpAll(() => PdfNative.instance = native = PdfiumPdfNative(library!));
 
-    Future<PdfDocument> open(String name, {String? password}) async {
-      final PdfDocument document = await PdfDocument.openFile('example/assets/$name', password: password);
+    Future<PdfDocument> open(String name) async {
+      final PdfDocument document = await PdfDocument.openFile('example/assets/$name');
       addTearDown(document.dispose);
       return document;
     }
@@ -112,17 +112,10 @@ void main() {
       expect(ink.right, closeTo(0.75, 0.02));
     });
 
-    test('a protected file needs the right password', () async {
-      Matcher fails({required bool isWrong}) =>
-          throwsA(isA<PdfPasswordException>().having((e) => e.isWrongPassword, 'wrong', isWrong));
-      await expectLater(open('protected.pdf'), fails(isWrong: false));
-      await expectLater(open('protected.pdf', password: 'nope'), fails(isWrong: true));
+    test('a password-protected file fails with PdfException', () async {
+      await expectLater(open('protected.pdf'), throwsA(isA<PdfException>()));
       final Uint8List bytes = await File('example/assets/protected.pdf').readAsBytes();
-      await expectLater(PdfDocument.openBytes(bytes, password: 'nope'), fails(isWrong: true));
-      final PdfDocument document = await PdfDocument.openBytes(bytes, password: 'demo');
-      addTearDown(document.dispose);
-      expect(document.pageCount, 8);
-      expect(await document.searchPage(1, 'search'), isNotEmpty);
+      await expectLater(PdfDocument.openBytes(bytes), throwsA(isA<PdfException>()));
     });
 
     test('a rendered page is exactly as wide as asked', () async {
@@ -145,7 +138,7 @@ void main() {
     });
 
     test('what is not a PDF, or does not exist, fails with PdfException', () async {
-      final Matcher fails = throwsA(isA<PdfException>().having((e) => e is PdfPasswordException, 'password', isFalse));
+      final Matcher fails = throwsA(isA<PdfException>());
       await expectLater(PdfDocument.openBytes(Uint8List.fromList(<int>[1, 2, 3])), fails);
       await expectLater(PdfDocument.openBytes(Uint8List(0)), fails);
       await expectLater(PdfDocument.openFile('missing.pdf'), fails);

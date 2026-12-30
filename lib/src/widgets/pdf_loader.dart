@@ -20,7 +20,7 @@ typedef PdfErrorWidgetBuilder = Widget Function(BuildContext context, Object err
 ///
 /// The loader owns the document, so [builder] must not dispose it or keep it after the loader is gone.
 ///
-/// Another source, [password] or [cacheKey] opens the document again. Other changes have an effect only on the next
+/// Another source or [cacheKey] opens the document again. Other changes have an effect only on the next
 /// opening. A file that changes under the same path is not noticed: give the loader a new [key] to open it again.
 class PdfLoader extends StatefulWidget {
   /// See [PdfDocument.openUrl].
@@ -30,7 +30,6 @@ class PdfLoader extends StatefulWidget {
     this.headers = const <String, String>{},
     this.timeout = const Duration(seconds: 30),
     this.maxBytes = 200 * 1024 * 1024,
-    this.password,
     this.cache = const NoPdfCache(),
     this.cacheKey,
     this.builder,
@@ -46,7 +45,6 @@ class PdfLoader extends StatefulWidget {
   const new file(
     String path, {
     super.key,
-    this.password,
     this.cache = const NoPdfCache(),
     this.cacheKey,
     this.builder,
@@ -66,7 +64,6 @@ class PdfLoader extends StatefulWidget {
     String assetName, {
     super.key,
     this.bundle,
-    this.password,
     this.cache = const NoPdfCache(),
     this.cacheKey,
     this.builder,
@@ -84,7 +81,6 @@ class PdfLoader extends StatefulWidget {
   const new bytes(
     Uint8List bytes, {
     super.key,
-    this.password,
     this.cache = const NoPdfCache(),
     this.cacheKey,
     this.builder,
@@ -115,9 +111,6 @@ class PdfLoader extends StatefulWidget {
   /// Where the asset is read from. Defaults to `rootBundle`. Used by [PdfLoader.asset] only.
   final AssetBundle? bundle;
 
-  /// Password of a protected PDF. Without it, or with a wrong one, the opening fails with a `PdfPasswordException`.
-  final String? password;
-
   /// Keeps text layers, highlights and bookmarks between launches. Defaults to [NoPdfCache], which keeps nothing.
   final PdfCache cache;
 
@@ -133,8 +126,7 @@ class PdfLoader extends StatefulWidget {
   /// Defaults to an icon with a retry button, which needs a `MaterialApp` of `package:material_ui`: always pass a
   /// builder in an app that uses `package:flutter/material.dart`.
   ///
-  /// The error is usually a `PdfException`, but can be any object. For a `PdfPasswordException` ask the user and
-  /// rebuild the loader with [password]; `retry` alone repeats the same attempt.
+  /// The error is usually a `PdfException`, but can be any object.
   final PdfErrorWidgetBuilder? errorBuilder;
 
   /// Called once for every document that opened, also after a retry. It runs after the frame that builds the view, so a
@@ -154,26 +146,16 @@ class PdfLoader extends StatefulWidget {
       headers: headers,
       timeout: timeout,
       maxBytes: maxBytes,
-      password: password,
       cache: cache,
       cacheKey: cacheKey,
     ),
-    final Uint8List bytes => PdfDocument.openBytes(bytes, password: password, cache: cache, cacheKey: cacheKey),
-    final String name when _isAsset => PdfDocument.openAsset(
-      name,
-      bundle: bundle,
-      password: password,
-      cache: cache,
-      cacheKey: cacheKey,
-    ),
-    final Object path => PdfDocument.openFile(path as String, password: password, cache: cache, cacheKey: cacheKey),
+    final Uint8List bytes => PdfDocument.openBytes(bytes, cache: cache, cacheKey: cacheKey),
+    final String name when _isAsset => PdfDocument.openAsset(name, bundle: bundle, cache: cache, cacheKey: cacheKey),
+    final Object path => PdfDocument.openFile(path as String, cache: cache, cacheKey: cacheKey),
   };
 
   bool _opensSameAs(PdfLoader other) =>
-      _source == other._source &&
-      _isAsset == other._isAsset &&
-      password == other.password &&
-      cacheKey == other.cacheKey;
+      _source == other._source && _isAsset == other._isAsset && cacheKey == other.cacheKey;
 
   @override
   State<PdfLoader> createState() => _PdfLoaderState();

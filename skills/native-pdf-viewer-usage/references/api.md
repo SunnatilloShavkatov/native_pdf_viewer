@@ -22,7 +22,6 @@ const PdfLoader.bytes(Uint8List bytes, {...common})
 
 common:
   Key? key
-  String? password
   PdfCache cache = const NoPdfCache()
   String? cacheKey
   Widget Function(BuildContext context, PdfDocument document)? builder                    // default: PdfView(document: document)
@@ -35,9 +34,9 @@ typedef PdfDocumentWidgetBuilder = Widget Function(BuildContext context, PdfDocu
 typedef PdfErrorWidgetBuilder = Widget Function(BuildContext context, Object error, VoidCallback retry)
 ```
 
-- Opens again only when the source, `password` or `cacheKey` changes. Changed `headers`, `timeout`, `maxBytes`, `cache` or
+- Opens again only when the source or `cacheKey` changes. Changed `headers`, `timeout`, `maxBytes`, `cache` or
   `bundle` have no effect until then. An equal `Uri` is the same source; another `Uint8List` with equal bytes is not.
-- `retry` repeats the opening with the current parameters. For a password, rebuild the loader with `password` instead.
+- `retry` repeats the opening with the current parameters.
 - The document is disposed with the loader, or when another source is opened.
 - `error` is any `Object`, usually a `PdfException`. See [Exceptions](#exceptions).
 - `onLoaded` runs after the frame that builds the view, so a controller used in `builder` is attached.
@@ -194,11 +193,11 @@ bool get isTruncated                // stopped at PdfTextSearcher.maxMatches, 10
 An open PDF and a `ChangeNotifier` that announces changed highlights and bookmarks. There is no public constructor.
 
 ```text
-static Future<PdfDocument> openFile(String path, {String? password, PdfCache cache = const NoPdfCache(), String? cacheKey})
-static Future<PdfDocument> openBytes(Uint8List bytes, {String? password, PdfCache cache = const NoPdfCache(), String? cacheKey})
-static Future<PdfDocument> openAsset(String assetName, {AssetBundle? bundle, String? password,
+static Future<PdfDocument> openFile(String path, {PdfCache cache = const NoPdfCache(), String? cacheKey})
+static Future<PdfDocument> openBytes(Uint8List bytes, {PdfCache cache = const NoPdfCache(), String? cacheKey})
+static Future<PdfDocument> openAsset(String assetName, {AssetBundle? bundle,
     PdfCache cache = const NoPdfCache(), String? cacheKey})
-static Future<PdfDocument> openUrl(Uri url, {Map<String, String> headers = const {}, String? password,
+static Future<PdfDocument> openUrl(Uri url, {Map<String, String> headers = const {},
     Duration timeout = const Duration(seconds: 30), int maxBytes = 200 * 1024 * 1024,
     PdfCache cache = const NoPdfCache(), String? cacheKey})
 
@@ -227,7 +226,6 @@ void dispose()
   Every call downloads again.
 - `openUrl` follows redirects as `dart:io` does, also to another host or to `http`. `Authorization` and `Cookie` are then sent
   only to the same origin, but other headers, such as an API key, go to the new host.
-- A `password` that is not null switches the cache off, also when the PDF needs none. Do not pass an empty string.
 - Everything except `pageSize`, `pageCount` and the highlight and bookmark getters is asynchronous and runs in the background,
   one job at a time. Many calls in parallel are not faster.
 - `renderPage`, `textLayer`, `outline`, `links` and `searchPage` work without a `PdfView`, for example for thumbnails or text
@@ -239,9 +237,8 @@ void dispose()
 - Call `dispose` once, when no `PdfView` shows the document anymore. Then the methods that render, read, search or change
   highlights and bookmarks throw `StateError`; `textLayer`, `outline` and `links` already at the call, not in the future. The
   getters keep their last values. Work that was waiting ends with `PdfException`.
-- Android: `openBytes`, `openAsset` and `openUrl` keep a temporary copy of a PDF without a password in the app's cache
-  directory until `dispose`, also without a cache. For a PDF with a password every method writes a decrypted copy there while
-  it opens and deletes it before the open completes.
+- Android: `openBytes`, `openAsset` and `openUrl` keep a temporary copy of the PDF in the app's cache
+  directory until `dispose`, also without a cache.
 
 ## PdfTextLayer
 
@@ -344,14 +341,11 @@ Default `cacheKey`:
 
 ```text
 const PdfException(String message)                                                     // implements Exception
-const PdfPasswordException(String message, {required bool isWrongPassword})            // extends PdfException
-bool get isWrongPassword                                                               // false when no password was given
 ```
 
 | Thrown                 | When                                                                                               |
 |------------------------|----------------------------------------------------------------------------------------------------|
-| `PdfPasswordException` | The PDF needs a password, or the given one is wrong. Catch it before `PdfException`.                  |
-| `PdfException`         | The PDF cannot be opened, downloaded, rendered or read. `message` can contain a path or an address. |
+| `PdfException`         | The PDF cannot be opened (also when it needs a password), downloaded, rendered or read. `message` can contain a path or an address. |
 | `FlutterError`         | `openAsset` with an asset that is not in `pubspec.yaml`.                                              |
 | `UnsupportedError`     | A document is opened in `flutter test`. `openUrl` downloads first, so in a test it throws `PdfException`. |
 | `StateError`           | The document is disposed, or the controller has no `PdfView`.                                        |

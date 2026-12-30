@@ -8,14 +8,7 @@ void main() {
       expect(checkOpened(7, 'sample.pdf'), 7);
     });
 
-    test('reports a password-protected file as such', () {
-      expect(
-        () => checkOpened(pdfPasswordRequired, 'secret.pdf'),
-        throwsA(isA<PdfException>().having((PdfException e) => e.message, 'message', contains('password protected'))),
-      );
-    });
-
-    test('reports any other failure as a generic open error', () {
+    test('reports a failure as an open error', () {
       expect(
         () => checkOpened(-1, 'broken.pdf'),
         throwsA(isA<PdfException>().having((PdfException e) => e.message, 'message', contains('Cannot open'))),

@@ -8,3 +8,6 @@
 # An optional decoder of PDFBox for JPEG 2000 images. PDFBox reads only the text here, so it is not needed.
 -dontwarn com.gemalto.jp2.JP2Decoder
 -dontwarn com.gemalto.jp2.JP2Encoder
+
+# BouncyCastle is excluded from PDFBox; only its unused encryption handlers refer to it.
+-dontwarn org.bouncycastle.**
