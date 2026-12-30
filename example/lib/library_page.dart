@@ -36,10 +36,10 @@ class _LibraryPageState extends State<LibraryPage> {
     setState(() => _opening = book);
     try {
       final Directory dir = await getApplicationDocumentsDirectory();
-      final PdfDocument? document = await _openDocument(book, await HivePdfCache.open(path: dir.path));
-      if (document == null) {
-        return;
-      }
+      final PdfDocument document = await PdfDocument.openAsset(
+        book.asset,
+        cache: await HivePdfCache.open(path: dir.path),
+      );
       if (!mounted) {
         document.dispose();
         return;
