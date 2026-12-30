@@ -5,7 +5,7 @@
 
 # native_pdf_viewer
 
-A Flutter PDF viewer for Android, iOS, macOS, Windows and Linux with native rendering: navigation, zoom, text search, text selection, highlights, bookmarks, links, table of contents, password-protected files, and book reading modes.
+A Flutter PDF viewer for Android, iOS, macOS, Windows and Linux with native rendering: navigation, zoom, text search, text selection, highlights, bookmarks, links, table of contents, and book reading modes.
 
 ```dart
 import 'package:native_pdf_viewer/native_pdf_viewer.dart';
@@ -62,9 +62,8 @@ flutter pub add native_pdf_viewer material_ui
 3. Create a `PdfViewController` once, use it for one visible `PdfView`, and dispose it. Do not dispose `controller.searcher`.
 4. `jumpToPage`, `goTo`, `setZoom` and `searcher.search` throw `StateError` until a `PdfView` uses the controller (`controller.isAttached`). For the start use `initialPage` and `initialZoom`.
 5. Give `PdfView` a bounded size, for example `Scaffold.body`, `Expanded` or `SizedBox`.
-6. Catch `PdfPasswordException` before `PdfException`; it is a subclass.
-7. A PDF is untrusted input. Show the address from `onLinkTap` and ask the user before opening it.
-8. Never log passwords, `headers`, page text, or `PdfException.message`, which can contain a path or an address.
+6. A PDF is untrusted input. Show the address from `onLinkTap` and ask the user before opening it.
+7. Never log `headers`, page text, or `PdfException.message`, which can contain a path or an address.
 
 ## Choose an entry point
 
@@ -98,7 +97,7 @@ PdfLoader.url(
 )
 ```
 
-Another source, `password` or `cacheKey` opens the document again. Other changed parameters do not.
+Another source or `cacheKey` opens the document again. Other changed parameters do not.
 
 ## Open the document yourself
 
@@ -134,8 +133,6 @@ class _PdfPageState extends State<PdfPage> {
         return;
       }
       setState(() => _document = document);
-    } on PdfPasswordException {
-      _fail('This PDF needs a password.');
     } on PdfException {
       _fail('Could not open the PDF.');
     } on Object {
@@ -180,21 +177,7 @@ class _PdfPageState extends State<PdfPage> {
 | Flutter asset | `PdfDocument.openAsset('assets/sample.pdf')`                                       |
 | HTTP(S)       | `PdfDocument.openUrl(uri, headers: headers, timeout: timeout, maxBytes: maxBytes)` |
 
-All four also take `password`, `cache` and `cacheKey`. `openUrl` stops when the server is silent for `timeout` (30 seconds) or the file is larger than `maxBytes` (200 MB).
-
-## Open a password-protected PDF
-
-```dart
-try {
-  document = await PdfDocument.openFile(path, password: password); // null for the first attempt, never ''
-} on PdfPasswordException catch (e) {
-  // Ask the user and open again. e.isWrongPassword is false when no password was given.
-}
-```
-
-With `PdfLoader`, check for `PdfPasswordException` in `errorBuilder` and rebuild the loader with `password`. `retry` alone repeats the same attempt. `openUrl` downloads the file again for every attempt.
-
-A document opened with a password never uses the cache.
+All four also take `cache` and `cacheKey`. `openUrl` stops when the server is silent for `timeout` (30 seconds) or the file is larger than `maxBytes` (200 MB).
 
 ## Navigate and zoom
 
@@ -405,8 +388,7 @@ final PdfDocument document = await PdfDocument.openUrl(uri, cache: cache, cacheK
 
 | Thrown                 | When                                                                                          | What to do                                    |
 |------------------------|-----------------------------------------------------------------------------------------------|-----------------------------------------------|
-| `PdfPasswordException` | A password is missing (`isWrongPassword` is false) or wrong (true).                           | Ask the user, open again with `password`.     |
-| `PdfException`         | The PDF cannot be opened, downloaded, rendered or read.                                       | Show your own text and offer to try again.    |
+| `PdfException`         | The PDF cannot be opened (also when it needs a password), downloaded, rendered or read.                                 | Show your own text and offer to try again.    |
 | `FlutterError`         | `openAsset` with an asset that is not declared.                                               | Fix `pubspec.yaml`.                           |
 | `UnsupportedError`     | A document is opened in `flutter test`. `openUrl` downloads first, so in a test it throws `PdfException`. | In tests replace the widget that shows the PDF. |
 | `StateError`           | The document is disposed, or the controller has no `PdfView`.                                 | Fix the order of the calls.                   |

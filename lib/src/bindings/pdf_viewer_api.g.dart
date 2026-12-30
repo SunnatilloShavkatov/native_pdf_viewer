@@ -52,7 +52,7 @@ extension type PdfViewerApi._(jni$_.JObject _$this) implements jni$_.JObject {
 
   static final _id_openFile = _class.staticMethodId(
     r'openFile',
-    r'(Ljava/lang/String;Ljava/lang/String;Luz/plugin/native_pdf_viewer/PdfOpenCallback;)V',
+    r'(Ljava/lang/String;Luz/plugin/native_pdf_viewer/PdfOpenCallback;)V',
   );
 
   static final _openFile =
@@ -61,7 +61,7 @@ extension type PdfViewerApi._(jni$_.JObject _$this) implements jni$_.JObject {
               jni$_.JThrowablePtr Function(
                 jni$_.Pointer<jni$_.Void>,
                 jni$_.JMethodIDPtr,
-                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)>,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)>,
               )
             >
           >('globalEnv_CallStaticVoidMethod')
@@ -71,28 +71,20 @@ extension type PdfViewerApi._(jni$_.JObject _$this) implements jni$_.JObject {
               jni$_.JMethodIDPtr,
               jni$_.Pointer<jni$_.Void>,
               jni$_.Pointer<jni$_.Void>,
-              jni$_.Pointer<jni$_.Void>,
             )
           >();
 
-  /// from: `public fun openFile(path: kotlin.String, password: kotlin.String?, callback: uz.plugin.native_pdf_viewer.PdfOpenCallback): kotlin.Unit`
-  static void openFile(jni$_.JString string, jni$_.JString? string1, PdfOpenCallback pdfOpenCallback) {
+  /// from: `public fun openFile(path: kotlin.String, callback: uz.plugin.native_pdf_viewer.PdfOpenCallback): kotlin.Unit`
+  static void openFile(jni$_.JString string, PdfOpenCallback pdfOpenCallback) {
     final _$$classRef = _class.reference;
     final _$string = string.reference;
-    final _$string1 = string1?.reference ?? jni$_.jNullReference;
     final _$pdfOpenCallback = pdfOpenCallback.reference;
-    _openFile(
-      _$$classRef.pointer,
-      _id_openFile.pointer,
-      _$string.pointer,
-      _$string1.pointer,
-      _$pdfOpenCallback.pointer,
-    ).check();
+    _openFile(_$$classRef.pointer, _id_openFile.pointer, _$string.pointer, _$pdfOpenCallback.pointer).check();
   }
 
   static final _id_openBytes = _class.staticMethodId(
     r'openBytes',
-    r'([BLjava/lang/String;Luz/plugin/native_pdf_viewer/PdfOpenCallback;)V',
+    r'([BLuz/plugin/native_pdf_viewer/PdfOpenCallback;)V',
   );
 
   static final _openBytes =
@@ -101,7 +93,7 @@ extension type PdfViewerApi._(jni$_.JObject _$this) implements jni$_.JObject {
               jni$_.JThrowablePtr Function(
                 jni$_.Pointer<jni$_.Void>,
                 jni$_.JMethodIDPtr,
-                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)>,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)>,
               )
             >
           >('globalEnv_CallStaticVoidMethod')
@@ -111,23 +103,15 @@ extension type PdfViewerApi._(jni$_.JObject _$this) implements jni$_.JObject {
               jni$_.JMethodIDPtr,
               jni$_.Pointer<jni$_.Void>,
               jni$_.Pointer<jni$_.Void>,
-              jni$_.Pointer<jni$_.Void>,
             )
           >();
 
-  /// from: `public fun openBytes(data: kotlin.ByteArray, password: kotlin.String?, callback: uz.plugin.native_pdf_viewer.PdfOpenCallback): kotlin.Unit`
-  static void openBytes(jni$_.JByteArray bs, jni$_.JString? string, PdfOpenCallback pdfOpenCallback) {
+  /// from: `public fun openBytes(data: kotlin.ByteArray, callback: uz.plugin.native_pdf_viewer.PdfOpenCallback): kotlin.Unit`
+  static void openBytes(jni$_.JByteArray bs, PdfOpenCallback pdfOpenCallback) {
     final _$$classRef = _class.reference;
     final _$bs = bs.reference;
-    final _$string = string?.reference ?? jni$_.jNullReference;
     final _$pdfOpenCallback = pdfOpenCallback.reference;
-    _openBytes(
-      _$$classRef.pointer,
-      _id_openBytes.pointer,
-      _$bs.pointer,
-      _$string.pointer,
-      _$pdfOpenCallback.pointer,
-    ).check();
+    _openBytes(_$$classRef.pointer, _id_openBytes.pointer, _$bs.pointer, _$pdfOpenCallback.pointer).check();
   }
 
   static final _id_pageCount = _class.staticMethodId(r'pageCount', r'(I)I');

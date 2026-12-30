@@ -10,7 +10,6 @@ import android.system.ErrnoException
 import android.system.Os
 import android.util.Size
 import com.tom_roush.pdfbox.pdmodel.PDDocument
-import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -28,12 +27,6 @@ import kotlin.math.roundToInt
 internal object PdfDocumentHost {
     /** Reported by the open calls for an unreadable file. Dart maps every failure to a PdfException. */
     private const val OPEN_FAILED = -1
-
-    /** Reported by the open calls for a password-protected file opened without a password. */
-    private const val PASSWORD_REQUIRED = -2
-
-    /** Reported by the open calls when the given password does not open the file. */
-    private const val PASSWORD_WRONG = -3
 
     /** Temporary copies are named `pdf_viewer_<process id>_<random>.pdf`. */
     private const val TEMP_PREFIX = "pdf_viewer_"
@@ -108,21 +101,21 @@ internal object PdfDocumentHost {
     private fun createTemp(context: Context): File =
         File.createTempFile("$TEMP_PREFIX${Process.myPid()}_", TEMP_SUFFIX, context.cacheDir)
 
-    fun openFile(path: String, password: String?, callback: PdfOpenCallback) {
-        worker.execute { callback.onResult(open(File(path), ownsFile = false, password)) }
+    fun openFile(path: String, callback: PdfOpenCallback) {
+        worker.execute { callback.onResult(open(File(path), ownsFile = false)) }
     }
 
-    fun openBytes(data: ByteArray, password: String?, callback: PdfOpenCallback) {
-        worker.execute { callback.onResult(openTemp(data, password)) }
+    fun openBytes(data: ByteArray, callback: PdfOpenCallback) {
+        worker.execute { callback.onResult(openTemp(data)) }
     }
 
-    private fun openTemp(data: ByteArray, password: String?): Int {
+    private fun openTemp(data: ByteArray): Int {
         val context = appContext ?: return OPEN_FAILED
         var temp: File? = null
         return try {
             val file = createTemp(context).also { temp = it }
             file.writeBytes(data)
-            open(file, ownsFile = true, password)
+            open(file, ownsFile = true)
         } catch (e: Throwable) {
             temp?.delete()
             OPEN_FAILED
@@ -135,11 +128,9 @@ internal object PdfDocumentHost {
      * Errors are caught too, here and in [answer]: a large or damaged file can cause an OutOfMemoryError or a
      * StackOverflowError, which would end the app and leave Dart without an answer.
      */
-    private fun open(file: File, ownsFile: Boolean, password: String?): Int {
+    private fun open(file: File, ownsFile: Boolean): Int {
         val result = try {
-            register(file, ownsFile, pdfBox = null)
-        } catch (e: SecurityException) {
-            if (password == null) PASSWORD_REQUIRED else openProtected(file, password)
+            register(file, ownsFile)
         } catch (e: Throwable) {
             OPEN_FAILED
         }
@@ -147,34 +138,8 @@ internal object PdfDocumentHost {
         return result
     }
 
-    /**
-     * [PdfRenderer] takes a password only from API 35, so PDFBox writes a decrypted copy into the app's private cache.
-     * The copy is unlinked as soon as both readers hold it open: no plain text stays on disk, even after a crash.
-     */
-    private fun openProtected(file: File, password: String): Int {
-        val context = appContext ?: return OPEN_FAILED
-        var plain: File? = null
-        var pdfBox: PDDocument? = null
-        return try {
-            val copy = createTemp(context).also { plain = it }
-            PDDocument.load(file, password).use { source ->
-                source.isAllSecurityToBeRemoved = true
-                source.save(copy)
-            }
-            val text = PDDocument.load(copy).also { pdfBox = it }
-            register(copy, ownsFile = false, text)
-        } catch (e: InvalidPasswordException) {
-            PASSWORD_WRONG
-        } catch (e: Throwable) {
-            pdfBox?.close()
-            OPEN_FAILED
-        } finally {
-            plain?.delete()
-        }
-    }
-
     /** Opens [file] for rendering and returns its new id. Closes whatever it opened when it throws. */
-    private fun register(file: File, ownsFile: Boolean, pdfBox: PDDocument?): Int {
+    private fun register(file: File, ownsFile: Boolean): Int {
         val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         var renderer: PdfRenderer? = null
         try {
@@ -182,7 +147,6 @@ internal object PdfDocumentHost {
             // Dart lays out all pages at once, so measure them here on the worker and not on the UI thread.
             val sizes = List(renderer.pageCount) { measure(renderer, it) }
             val doc = Doc(file, ownsFile, renderer, descriptor, sizes)
-            doc.pdfBox = pdfBox
             val id = nextId.getAndIncrement()
             documents[id] = doc
             return id

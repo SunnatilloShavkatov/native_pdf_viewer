@@ -122,7 +122,7 @@ What keeps the reader's place:
 
 | What                     | Who keeps it                                                                    |
 |--------------------------|---------------------------------------------------------------------------------|
-| Bookmarks and highlights | The package, when the document is opened with a `cache` and without a password. |
+| Bookmarks and highlights | The package, when the document is opened with a `cache`. |
 | Last page                | The app: save the page from `onPageChanged` and pass it back as `initialPage`.  |
 | Layout, colors, margins  | The app, with its other settings.                                               |
 

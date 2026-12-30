@@ -8,10 +8,8 @@ NS_ASSUME_NONNULL_BEGIN
 @interface PdfViewerApi : NSObject
 
 + (void)openFile:(NSString *)path
-        password:(NSString *_Nullable)password
       completion:(void (^)(int32_t docId))completion;
 + (void)openBytes:(NSData *)data
-         password:(NSString *_Nullable)password
        completion:(void (^)(int32_t docId))completion;
 + (int32_t)pageCount:(int32_t)docId;
 + (double)pageWidth:(int32_t)docId page:(int32_t)page;

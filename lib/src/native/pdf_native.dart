@@ -6,22 +6,10 @@ import 'package:native_pdf_viewer/src/native/pdf_native_darwin.dart';
 import 'package:native_pdf_viewer/src/native/pdf_native_pdfium.dart';
 import 'package:native_pdf_viewer/src/pdf_exception.dart';
 
-/// Open result the native side returns for a password-protected file (any negative id is a failure).
-const int pdfPasswordRequired = -2;
-
-/// Open result the native side returns when the given password does not open the file.
-const int pdfPasswordWrong = -3;
-
 /// Turns a native open result into a document id, or throws [PdfException] naming [source].
 int checkOpened(int id, String source) {
   if (id >= 0) {
     return id;
-  }
-  if (id == pdfPasswordRequired) {
-    throw PdfPasswordException('PDF is password protected: $source', isWrongPassword: false);
-  }
-  if (id == pdfPasswordWrong) {
-    throw PdfPasswordException('Wrong password for PDF: $source', isWrongPassword: true);
   }
   throw PdfException('Cannot open PDF: $source');
 }
@@ -50,13 +38,11 @@ abstract interface class PdfNative {
     );
   }
 
-  /// Returns a document id. Throws `PdfException` when the file cannot be opened and `PdfPasswordException` when
-  /// [password] is missing or wrong.
-  Future<int> openFile(String path, {String? password});
+  /// Returns a document id. Throws `PdfException` when the file cannot be opened.
+  Future<int> openFile(String path);
 
-  /// Returns a document id. Throws `PdfException` when the bytes are not a readable PDF and `PdfPasswordException`
-  /// when [password] is missing or wrong.
-  Future<int> openBytes(Uint8List bytes, {String? password});
+  /// Returns a document id. Throws `PdfException` when the bytes are not a readable PDF.
+  Future<int> openBytes(Uint8List bytes);
 
   int pageCount(int docId);
 

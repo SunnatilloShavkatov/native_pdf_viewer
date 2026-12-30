@@ -18,24 +18,16 @@ class DarwinPdfNative implements PdfNative {
   }
 
   @override
-  Future<int> openFile(String path, {String? password}) async {
+  Future<int> openFile(String path) async {
     final Completer<int> completer = Completer<int>();
-    PdfViewerApi.openFile(
-      path.toNSString(),
-      password: password?.toNSString(),
-      completion: ObjCBlock_ffiVoid_Int32.listener(completer.complete),
-    );
+    PdfViewerApi.openFile(path.toNSString(), completion: ObjCBlock_ffiVoid_Int32.listener(completer.complete));
     return checkOpened(await completer.future, path);
   }
 
   @override
-  Future<int> openBytes(Uint8List bytes, {String? password}) async {
+  Future<int> openBytes(Uint8List bytes) async {
     final Completer<int> completer = Completer<int>();
-    PdfViewerApi.openBytes(
-      bytes.toNSData(),
-      password: password?.toNSString(),
-      completion: ObjCBlock_ffiVoid_Int32.listener(completer.complete),
-    );
+    PdfViewerApi.openBytes(bytes.toNSData(), completion: ObjCBlock_ffiVoid_Int32.listener(completer.complete));
     return checkOpened(await completer.future, 'bytes');
   }
 

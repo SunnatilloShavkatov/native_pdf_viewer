@@ -7,18 +7,18 @@ package uz.plugin.native_pdf_viewer
  */
 object PdfViewerApi {
     /**
-     * Opens a file, asynchronously. Reports a document id, -1 when the file cannot be opened, -2 when it needs
-     * a [password], or -3 when [password] is wrong.
+     * Opens a file, asynchronously. Reports a document id, or -1 when the file cannot be opened, also because it
+     * needs a password.
      */
     @JvmStatic
-    fun openFile(path: String, password: String?, callback: PdfOpenCallback) {
-        PdfDocumentHost.openFile(path, password, callback)
+    fun openFile(path: String, callback: PdfOpenCallback) {
+        PdfDocumentHost.openFile(path, callback)
     }
 
     /** Opens PDF bytes, asynchronously. Reports the same results as [openFile]. */
     @JvmStatic
-    fun openBytes(data: ByteArray, password: String?, callback: PdfOpenCallback) {
-        PdfDocumentHost.openBytes(data, password, callback)
+    fun openBytes(data: ByteArray, callback: PdfOpenCallback) {
+        PdfDocumentHost.openBytes(data, callback)
     }
 
     @JvmStatic

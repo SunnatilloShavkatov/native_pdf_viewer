@@ -9,21 +9,20 @@ import 'package:native_pdf_viewer/src/pdf_exception.dart';
 /// [PdfNative] over JNI: Dart calls `PdfViewerApi` directly, with no method channel.
 class AndroidPdfNative implements PdfNative {
   @override
-  Future<int> openFile(String path, {String? password}) async {
+  Future<int> openFile(String path) async {
     final int id = await _open(
-      (Arena arena, PdfOpenCallback proxy) =>
-          PdfViewerApi.openFile(path.toJString()..releasedBy(arena), password?.toJString()?..releasedBy(arena), proxy),
+      (Arena arena, PdfOpenCallback proxy) => PdfViewerApi.openFile(path.toJString()..releasedBy(arena), proxy),
     );
     return checkOpened(id, path);
   }
 
   @override
-  Future<int> openBytes(Uint8List bytes, {String? password}) async {
+  Future<int> openBytes(Uint8List bytes) async {
     final int id = await _open((Arena arena, PdfOpenCallback proxy) {
       final JByteArray array = JByteArray(bytes.length)
         ..releasedBy(arena)
         ..setRange(0, bytes.length, bytes.buffer.asInt8List(bytes.offsetInBytes, bytes.length));
-      PdfViewerApi.openBytes(array, password?.toJString()?..releasedBy(arena), proxy);
+      PdfViewerApi.openBytes(array, proxy);
     });
     return checkOpened(id, 'bytes');
   }

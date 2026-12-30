@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:native_pdf_viewer/native_pdf_viewer.dart';
-import 'package:native_pdf_viewer_example/password_dialog.dart';
 import 'package:native_pdf_viewer_example/reader_page.dart';
 import 'package:native_pdf_viewer_example/reading_store.dart';
 import 'package:path_provider/path_provider.dart';
@@ -11,10 +10,7 @@ import 'package:path_provider/path_provider.dart';
 /// The bundled books.
 enum Book {
   guide('assets/guide.pdf', 'Guide', 'Contents, links and different page sizes'),
-  sample('assets/sample.pdf', 'Sample', 'A short document'),
-
-  /// The password of this demo file is `demo`.
-  protected('assets/protected.pdf', 'Protected guide', 'The password is "demo"');
+  sample('assets/sample.pdf', 'Sample', 'A short document');
 
   new(this.asset, this.title, this.description);
 
@@ -62,27 +58,6 @@ class _LibraryPageState extends State<LibraryPage> {
     } finally {
       if (mounted) {
         setState(() => _opening = null);
-      }
-    }
-  }
-
-  /// Asks for a password until the file opens. Returns null when the user gives up.
-  Future<PdfDocument?> _openDocument(Book book, PdfCache cache) async {
-    String? password;
-    while (true) {
-      try {
-        return await PdfDocument.openAsset(book.asset, password: password, cache: cache);
-      } on PdfPasswordException catch (e) {
-        if (!mounted) {
-          return null;
-        }
-        password = await showDialog<String>(
-          context: context,
-          builder: (BuildContext context) => PasswordDialog(isWrong: e.isWrongPassword),
-        );
-        if (password == null) {
-          return null;
-        }
       }
     }
   }

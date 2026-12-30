@@ -12,19 +12,10 @@ final Uint8List onePixelImage = base64Decode(
 /// In-memory [PdfNative] for tests. Pages are letter size. Without an [image], rendering never completes, so widgets
 /// stay in their loading state and tests can check layout without decoding images.
 class FakePdfNative implements PdfNative {
-  const new({
-    this.pages = 2,
-    this.layerJson = '[]',
-    this.linksJson = '[]',
-    this.outlineJson = '[]',
-    this.password,
-    this.image,
-  });
+  const new({this.pages = 2, this.layerJson = '[]', this.linksJson = '[]', this.outlineJson = '[]', this.image});
 
   final int pages;
 
-  /// When set, the document opens only with this password.
-  final String? password;
   final Uint8List? image;
 
   /// Text layer and links returned for every page.
@@ -33,15 +24,10 @@ class FakePdfNative implements PdfNative {
   final String outlineJson;
 
   @override
-  Future<int> openFile(String path, {String? password}) async => _open(password);
+  Future<int> openFile(String path) async => 1;
 
   @override
-  Future<int> openBytes(Uint8List bytes, {String? password}) async => _open(password);
-
-  int _open(String? given) => checkOpened(
-    password == null || given == password ? 1 : (given == null ? pdfPasswordRequired : pdfPasswordWrong),
-    'test',
-  );
+  Future<int> openBytes(Uint8List bytes) async => 1;
 
   @override
   int pageCount(int docId) => pages;

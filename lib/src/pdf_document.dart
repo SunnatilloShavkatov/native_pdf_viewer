@@ -34,58 +34,44 @@ class PdfDocument extends ChangeNotifier {
   /// Opens the file at [path], a file system path and not a `file:` or `content:` URI. Keep the file until [dispose].
   /// [cacheKey] defaults to path, size and modification time, so a changed file gets a fresh cache.
   ///
-  /// Throws [PdfPasswordException] when the file needs a [password] or the given one is wrong, [PdfException] when it
-  /// cannot be read, and [UnsupportedError] in `flutter test`.
-  ///
-  /// A document opened with a password never touches [cache]: its text and highlights would end up on disk without
-  /// protection. That is so for every [password] that is not null, also when the file needs none.
-  static Future<PdfDocument> openFile(
-    String path, {
-    String? password,
-    PdfCache cache = const NoPdfCache(),
-    String? cacheKey,
-  }) async {
+  /// Throws [PdfException] when it cannot be read, also because it needs a password, and [UnsupportedError] in
+  /// `flutter test`.
+  static Future<PdfDocument> openFile(String path, {PdfCache cache = const NoPdfCache(), String? cacheKey}) async {
     final PdfNative native = PdfNative.instance;
-    final int id = await native.openFile(path, password: password);
+    final int id = await native.openFile(path);
     // statSync does not throw when the file has gone meanwhile, so the native document cannot leak here.
     final FileStat stat = File(path).statSync();
     final String key = cacheKey ?? '$path:${stat.size}:${stat.modified.millisecondsSinceEpoch}';
-    return _create(native, id, key, cache, password);
+    return _create(native, id, key, cache);
   }
 
-  /// Opens PDF [bytes]. [cacheKey] defaults to a fingerprint of their length and both ends. See [openFile] for
-  /// [password] and what is thrown.
+  /// Opens PDF [bytes]. [cacheKey] defaults to a fingerprint of their length and both ends. See [openFile] for what
+  /// is thrown.
   ///
-  /// Android keeps a temporary copy of a PDF without a password in the cache directory of the app until [dispose], also
+  /// Android keeps a temporary copy of the PDF in the cache directory of the app until [dispose], also
   /// without a [cache].
-  static Future<PdfDocument> openBytes(
-    Uint8List bytes, {
-    String? password,
-    PdfCache cache = const NoPdfCache(),
-    String? cacheKey,
-  }) async {
+  static Future<PdfDocument> openBytes(Uint8List bytes, {PdfCache cache = const NoPdfCache(), String? cacheKey}) async {
     final PdfNative native = PdfNative.instance;
-    final int id = await native.openBytes(bytes, password: password);
-    return _create(native, id, cacheKey ?? _fingerprint(bytes), cache, password);
+    final int id = await native.openBytes(bytes);
+    return _create(native, id, cacheKey ?? _fingerprint(bytes), cache);
   }
 
   /// Opens a PDF bundled as a Flutter asset, for example `assets/sample.pdf`. [cacheKey] defaults to `asset:` and the
-  /// name: pass another one when an app update changes the asset. See [openFile] for [password].
+  /// name: pass another one when an app update changes the asset.
   ///
   /// Throws a [FlutterError] when the asset is not declared in the pubspec, otherwise like [openBytes].
   static Future<PdfDocument> openAsset(
     String assetName, {
     AssetBundle? bundle,
-    String? password,
     PdfCache cache = const NoPdfCache(),
     String? cacheKey,
   }) async {
     final ByteData data = await (bundle ?? rootBundle).load(assetName);
     final Uint8List bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-    return openBytes(bytes, password: password, cache: cache, cacheKey: cacheKey ?? 'asset:$assetName');
+    return openBytes(bytes, cache: cache, cacheKey: cacheKey ?? 'asset:$assetName');
   }
 
-  /// Downloads a PDF over HTTP(S) into memory and opens it. See [openFile] for [password].
+  /// Downloads a PDF over HTTP(S) into memory and opens it.
   ///
   /// [cacheKey] defaults to the full URL, so a URL whose content changes keeps its old cached text and highlights until
   /// [cacheKey] is changed. Always pass one for a signed URL, or its signature is stored in [cache].
@@ -96,14 +82,13 @@ class PdfDocument extends ChangeNotifier {
   static Future<PdfDocument> openUrl(
     Uri url, {
     Map<String, String> headers = const <String, String>{},
-    String? password,
     Duration timeout = const Duration(seconds: 30),
     int maxBytes = 200 * 1024 * 1024,
     PdfCache cache = const NoPdfCache(),
     String? cacheKey,
   }) async {
     final Uint8List bytes = await _download(url, headers, timeout, maxBytes);
-    return openBytes(bytes, password: password, cache: cache, cacheKey: cacheKey ?? url.toString());
+    return openBytes(bytes, cache: cache, cacheKey: cacheKey ?? url.toString());
   }
 
   static Future<Uint8List> _download(Uri url, Map<String, String> headers, Duration timeout, int maxBytes) async {
@@ -143,11 +128,10 @@ class PdfDocument extends ChangeNotifier {
     }
   }
 
-  static Future<PdfDocument> _create(PdfNative native, int id, String key, PdfCache cache, String? password) async {
-    final PdfCache allowed = password == null ? cache : const NoPdfCache();
-    final List<PdfHighlight> highlights = await _readHighlights(allowed, key);
-    final Set<int> bookmarks = await _readBookmarks(allowed, key);
-    final PdfDocument document = PdfDocument._(native, id, key, allowed, highlights, bookmarks);
+  static Future<PdfDocument> _create(PdfNative native, int id, String key, PdfCache cache) async {
+    final List<PdfHighlight> highlights = await _readHighlights(cache, key);
+    final Set<int> bookmarks = await _readBookmarks(cache, key);
+    final PdfDocument document = PdfDocument._(native, id, key, cache, highlights, bookmarks);
     // The cache may come from another version of the file.
     document._bookmarks.removeWhere((int page) => page < 0 || page >= document.pageCount);
     return document;
@@ -422,8 +406,7 @@ class PdfDocument extends ChangeNotifier {
 
   /// Adds a bookmark to [page], or removes it. Throws [RangeError] when the document has no such page.
   ///
-  /// Kept between launches when the cache is a [PdfBookmarkCache], like `HivePdfCache`. Without one, and in a document
-  /// opened with a password, bookmarks last until the document is closed.
+  /// Kept between launches when the cache is a [PdfBookmarkCache], like `HivePdfCache`. Without one, bookmarks last until the document is closed.
   Future<void> toggleBookmark(int page) async {
     _ensureOpen();
     RangeError.checkValueInInterval(page, 0, pageCount - 1, 'page');

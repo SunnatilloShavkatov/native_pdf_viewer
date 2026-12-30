@@ -1,35 +1,11 @@
 import 'dart:io';
 import 'dart:typed_data';
-import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:native_pdf_viewer/native_pdf_viewer.dart';
 import 'package:native_pdf_viewer/src/native/pdf_native.dart';
 
 import 'support/fake_pdf_native.dart';
-
-/// Counts every call, to check that a protected document leaves nothing on disk.
-class _CountingCache implements PdfCache {
-  int calls = 0;
-
-  @override
-  Future<String?> readTextLayer(String documentKey, int page) async {
-    calls++;
-    return null;
-  }
-
-  @override
-  Future<void> writeTextLayer(String documentKey, int page, String json) async => calls++;
-
-  @override
-  Future<List<PdfHighlight>> readHighlights(String documentKey) async {
-    calls++;
-    return const <PdfHighlight>[];
-  }
-
-  @override
-  Future<void> writeHighlights(String documentKey, List<PdfHighlight> highlights) async => calls++;
-}
 
 /// Fails the first outline and link reads.
 class _FlakyNative extends FakePdfNative {
@@ -48,38 +24,6 @@ class _FlakyNative extends FakePdfNative {
 
 void main() {
   final Uint8List bytes = Uint8List(4);
-
-  group('password', () {
-    setUp(() => PdfNative.instance = const FakePdfNative(password: 'test-pass'));
-
-    test('a missing and a wrong password are told apart', () async {
-      await expectLater(
-        PdfDocument.openBytes(bytes),
-        throwsA(isA<PdfPasswordException>().having((PdfPasswordException e) => e.isWrongPassword, 'wrong', isFalse)),
-      );
-      await expectLater(
-        PdfDocument.openBytes(bytes, password: 'other'),
-        throwsA(
-          isA<PdfPasswordException>()
-              .having((PdfPasswordException e) => e.isWrongPassword, 'wrong', isTrue)
-              .having((PdfPasswordException e) => '$e', 'message', isNot(contains('other'))),
-        ),
-      );
-    });
-
-    test('text and highlights of a protected document never reach the cache', () async {
-      final _CountingCache cache = _CountingCache();
-      final PdfDocument document = await PdfDocument.openBytes(bytes, password: 'test-pass', cache: cache);
-
-      await document.textLayer(0);
-      await document.addHighlight(
-        const PdfHighlight(id: 'a', page: 0, rects: <Rect>[Rect.fromLTRB(0, 0, 1, 1)], text: 'x'),
-      );
-
-      expect(document.highlights, hasLength(1));
-      expect(cache.calls, 0);
-    });
-  });
 
   test('outline is parsed, kept, and read again after a failure', () async {
     final _FlakyNative native = _FlakyNative();

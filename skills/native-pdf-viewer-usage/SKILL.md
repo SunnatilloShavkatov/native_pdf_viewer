@@ -1,6 +1,6 @@
 ---
 name: native-pdf-viewer-usage
-description: Use when adding or changing a PDF viewer in a Flutter app with the native_pdf_viewer package. Covers opening PDFs (file, bytes, asset, URL, password), PdfLoader, PdfView, page navigation, zoom, text search, text extraction, outline, links, selection, highlights, bookmarks, caching, errors and disposal.
+description: Use when adding or changing a PDF viewer in a Flutter app with the native_pdf_viewer package. Covers opening PDFs (file, bytes, asset, URL), PdfLoader, PdfView, page navigation, zoom, text search, text extraction, outline, links, selection, highlights, bookmarks, caching, errors and disposal.
 metadata:
   install-from: package
 ---
@@ -48,10 +48,10 @@ before you use it. A complete book reader page: [references/book-reader.md](refe
 5. Pages are zero-based everywhere: `initialPage`, `jumpToPage`, `onPageChanged`, `PdfHighlight.page`. Show `page + 1`.
 6. `jumpToPage`, `goTo`, `setZoom` and `searcher.search` throw `StateError` until a `PdfView` uses the controller.
    Check `controller.isAttached`, or use `initialPage` and `initialZoom` for the starting position.
-7. Catch `PdfPasswordException` before `PdfException`; it is a subclass. A missing asset throws `FlutterError` instead.
+7. A password-protected PDF is not supported and throws `PdfException`. A missing asset throws `FlutterError` instead.
    Do not show or log `PdfException.message`: it can contain a path or an address.
 8. A PDF is untrusted input. Show the address from `onLinkTap` and ask the user before opening it.
-9. Never log or hardcode PDF passwords, `openUrl` headers, or the text of private documents. Use `https` URLs.
+9. Never log or hardcode `openUrl` headers, or the text of private documents. Use `https` URLs.
 
 ## One widget
 
@@ -65,98 +65,6 @@ Also `PdfLoader.file(path)`, `PdfLoader.asset(name)` and `PdfLoader.bytes(bytes)
 `PdfView`, `onLoaded` to react once to an open document, and `onError` to report a failure. Never dispose the document it
 gives you.
 
-For a password, keep it in your state and rebuild the loader with it. `retry` alone repeats the same attempt:
-
-```dart
-PdfLoader.file(
-  path,
-  password: _password, // String? in your State; null at first, never ''
-  errorBuilder: (context, error, retry) => switch (error) {
-    PdfPasswordException(:final bool isWrongPassword) => MyPasswordForm(
-      isWrong: isWrongPassword,
-      // The same password again does not open the document again, so call retry for it.
-      onSubmit: (String value) => value == _password ? retry() : setState(() => _password = value),
-    ),
-    _ => MyError(onRetry: retry),
-  },
-)
-```
-
-## Complete page
-
-Use this when the page needs the document itself. It handles loading, errors, early exit and disposal.
-
-```dart
-import 'package:material_ui/material_ui.dart';
-import 'package:native_pdf_viewer/native_pdf_viewer.dart';
-
-class PdfPage extends StatefulWidget {
-  const PdfPage({super.key, required this.path});
-
-  final String path;
-
-  @override
-  State<PdfPage> createState() => _PdfPageState();
-}
-
-class _PdfPageState extends State<PdfPage> {
-  final PdfViewController _controller = PdfViewController();
-  PdfDocument? _document;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _open();
-  }
-
-  Future<void> _open() async {
-    try {
-      final PdfDocument document = await PdfDocument.openFile(widget.path);
-      if (!mounted) {
-        document.dispose();
-        return;
-      }
-      setState(() => _document = document);
-    } on PdfPasswordException {
-      _fail('This PDF needs a password.');
-    } on PdfException {
-      _fail('Could not open the PDF.');
-    } on Object {
-      _fail('Could not open the PDF.'); // for example an asset that is not declared, or another platform
-      rethrow;
-    }
-  }
-
-  void _fail(String message) {
-    if (mounted) {
-      setState(() => _error = message);
-    }
-  }
-
-  @override
-  void dispose() {
-    _document?.dispose();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final PdfDocument? document = _document;
-    final String? error = _error;
-    return Scaffold(
-      appBar: AppBar(title: const Text('PDF')),
-      body: error != null
-          ? Center(child: Text(error))
-          : document == null
-          ? const Center(child: CircularProgressIndicator())
-          : PdfView(document: document, controller: _controller),
-    );
-  }
-}
-```
-
 `PdfView` fills its parent, so give it a bounded size (`Scaffold.body`, `Expanded`, `SizedBox`).
 
 ## Open a document
@@ -168,12 +76,8 @@ class _PdfPageState extends State<PdfPage> {
 | Flutter asset  | `PdfDocument.openAsset('assets/sample.pdf')`                                      |
 | HTTP(S)        | `PdfDocument.openUrl(uri, headers: headers, timeout: timeout, maxBytes: maxBytes)` |
 
-All four also take `password`, `cache` and `cacheKey`. `openUrl` stops after 30 seconds of silence or 200 MB by default.
+All four also take `cache` and `cacheKey`. `openUrl` stops after 30 seconds of silence or 200 MB by default.
 `openFile` takes a file system path, not a `file://` or `content://` URI.
-
-For a password prompt, catch `PdfPasswordException`, ask the user, and call the same method again with `password:`.
-`isWrongPassword` is false when no password was given and true when the given one is wrong. `openUrl` downloads again for
-every attempt: for a signed URL that can be used once, download the file in the app and use `openBytes`.
 
 A `PdfException` does not tell the HTTP status. An app that must react to 401 or 403 downloads the file itself, too.
 
@@ -258,12 +162,12 @@ final PdfDocument document = await PdfDocument.openUrl(uri, cache: cache, cacheK
 - For a signed URL, always pass a stable `cacheKey`; the default would store the URL with its signature on disk.
 - `cacheKey` can have any length: `HivePdfCache` stores a key too long for Hive as its SHA-256 hash.
 - An own cache class implements `PdfCache`, or `PdfBookmarkCache` to keep bookmarks as well.
-- The cache is not encrypted. Do not pass one for confidential documents. Documents opened with a password never use it.
+- The cache is not encrypted. Do not pass one for confidential documents.
 - On logout, remove the views, wait for `WidgetsBinding.instance.endOfFrame`, dispose the open documents, and then call
   `cache.clear()`. An open document would write its highlights back.
 - `HivePdfCache.open` calls `Hive.init(path)`. If the app uses `hive_ce` itself, pass the same directory.
 
-To keep highlights of a confidential or password-protected document, store them yourself, encrypted:
+To keep highlights of a confidential document, store them yourself, encrypted:
 
 ```dart
 for (final PdfHighlight highlight in await loadHighlights()) {
@@ -296,7 +200,6 @@ material_ui.Theme(
 - Leaving a failed open without a handler, for example `openUrl(uri).then(...)`: the page would show progress forever.
 - Creating a new `PdfViewController` in `build`, or sharing one between two visible `PdfView` widgets.
 
-- Passing `password: ''`: any password that is not null switches the cache off.
 - Expecting `highlightSelection` to use `PdfView.highlightColor`. Pass `color: myColor.toARGB32()`.
 
 ## Look up more

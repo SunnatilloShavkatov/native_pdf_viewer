@@ -1,3 +1,8 @@
+## 0.7.0
+
+* **Breaking:** password-protected files are no longer supported; opening one throws `PdfException`. `PdfPasswordException` and the `password` parameter of the open methods and of `PdfLoader` are removed.
+* Android: BouncyCastle is no longer bundled, which makes an app about 4 MB smaller.
+
 ## 0.6.0
 
 * Windows and Linux are supported on x64 and arm64, with PDFium. The first build downloads PDFium from GitHub and checks its SHA-256; the README tells how to build without internet access.

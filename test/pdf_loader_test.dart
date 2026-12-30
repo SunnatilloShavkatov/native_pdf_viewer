@@ -11,17 +11,15 @@ import 'support/fake_pdf_native.dart';
 /// Answers each opening by hand and records the closed documents.
 class _ManualNative extends FakePdfNative {
   final List<Completer<int>> openings = <Completer<int>>[];
-  final List<String?> passwords = <String?>[];
   final List<int> closed = <int>[];
 
   @override
-  Future<int> openFile(String path, {String? password}) => _next(password);
+  Future<int> openFile(String path) => _next();
 
   @override
-  Future<int> openBytes(Uint8List bytes, {String? password}) => _next(password);
+  Future<int> openBytes(Uint8List bytes) => _next();
 
-  Future<int> _next(String? password) {
-    passwords.add(password);
+  Future<int> _next() {
     openings.add(Completer<int>());
     return openings.last.future;
   }
@@ -138,16 +136,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a rebuild keeps the document, a password opens it again', (WidgetTester tester) async {
+  testWidgets('a rebuild keeps the document, another cache key opens it again', (WidgetTester tester) async {
     await _pump(tester, const PdfLoader.file('/a.pdf'));
-    native.openings.single.completeError(const PdfPasswordException('locked', isWrongPassword: false));
+    native.openings.single.completeError(const PdfException('broken'));
     await tester.pump();
 
     await _pump(tester, PdfLoader.file('/a.pdf', loadingBuilder: (_) => const SizedBox()));
     expect(native.openings, hasLength(1));
 
-    await _pump(tester, const PdfLoader.file('/a.pdf', password: 'test'));
-    expect(native.passwords, <String?>[null, 'test']);
+    await _pump(tester, const PdfLoader.file('/a.pdf', cacheKey: 'b'));
+    expect(native.openings, hasLength(2));
     native.openings.last.complete(2);
     await _settle(tester);
     expect(find.byType(PdfView), findsOneWidget);
