@@ -12,3 +12,4 @@ analyzer:
     - tool/**
     - windows/**
     - linux/**
+    - ios/**
